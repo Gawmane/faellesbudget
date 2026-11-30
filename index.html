@@ -98,6 +98,14 @@ nav.bottom button{border:0;background:none;display:flex;flex-direction:column;al
 .chk.e{background:var(--emilie);border-color:var(--emilie)}
 .chk.l{background:var(--leon);border-color:var(--leon)}
 .chk:disabled{border-style:dashed;cursor:default}
+.chk.both{background:linear-gradient(90deg,var(--emilie) 50%,var(--leon) 50%);border-color:transparent}
+.chk.half{background:none;border-style:dashed}
+.chk.half.e{border-color:var(--emilie);color:var(--emilie)}
+.chk.half.l{border-color:var(--leon);color:var(--leon)}
+.adjbtn.paidopt{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:8px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);font-weight:500}
+.adjbtn.paidopt>i{font-size:20px;color:var(--muted)}
+.adjbtn.paidopt.on{border:2px solid var(--accent)}
+.adjbtn.paidopt.on>i{color:var(--accent)}
 .item.done .nm>span:first-child{text-decoration:line-through;text-decoration-color:var(--bar)}
 .who-e{color:var(--emilie)}.who-l{color:var(--leon)}
 .note{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;margin-top:6px;padding:7px 10px;border-radius:10px}
@@ -465,12 +473,13 @@ function reminders(){
     const {Y,m}=fromIdx(i);if(!active(Y,m)||isTrial(Y,m))continue;
     const ch=state.checks[mKey(Y,m)]||{};
     for(const x of state.items){
-      if(!x.day||ch[x.id])continue;
+      if(!x.day)continue;
       if(x.g!==me&&!GROUPS[x.g]?.shared)continue;
+      if(GROUPS[x.g]?.shared?halfPaid(ch[x.id],me):ch[x.id])continue;
       const v=val(x,Y,m);if(!(+v>0))continue;
       const d=drawDate(x,Y,m),from=new Date(d);from.setDate(from.getDate()-1);
       if(today<from)continue;
-      out.push({x,Y,m,d,amt:+v,late:today>d,isToday:+today===+d});
+      out.push({x,Y,m,d,amt:GROUPS[x.g]?.shared?+v/2:+v,late:today>d,isToday:+today===+d});
     }
   }
   return out.sort((a,b)=>a.d-b.d);
@@ -479,7 +488,7 @@ function remindBanner(){
   const rs=reminders();if(!rs.length)return '';
   const when=r=>r.late?'skulle være trukket '+r.d.getDate()+'. '+M3[r.d.getMonth()]:r.isToday?'trækkes i dag':'trækkes i morgen';
   return `<div class="remind" data-remind="${idx(rs[0].Y,rs[0].m)}"><i class="ti ti-bell-ringing"></i><div style="flex:1;min-width:0">
-    <b>Husk at betale</b>${rs.map(r=>`<div class="sub">${esc(r.x.name)} · ${kr2(r.amt)}${GROUPS[r.x.g]?.shared?' (fælles)':''} · ${when(r)}</div>`).join('')}
+    <b>Husk at betale</b>${rs.map(r=>`<div class="sub">${esc(r.x.name)} · ${kr2(r.amt)}${GROUPS[r.x.g]?.shared?' (din halvdel, fælles)':''} · ${when(r)}</div>`).join('')}
     </div><i class="ti ti-chevron-right"></i></div>`;
 }
 
@@ -798,13 +807,20 @@ function rowsFor(Y,m){
   if(ex.length)secs.push({title:'Uforudsete',g:'ekstra',rows:ex});
   return secs;
 }
+/* Fælles poster (bolig, forbrug, uforudsete) kan være betalt af begge eller kun den ene halvdel.
+   Flueben: {by, at, paid:'both'|'emilie'|'leon'}. Mangler paid, gælder 'both' (ældre flueben). */
+const isSharedG=g=>!!GROUPS[g]?.shared||g==='ekstra';
+const isSharedKey=key=>key.startsWith('x:')||isSharedG(state.items.find(i=>i.id===key)?.g);
+const paidOf=c=>c?(c.paid||'both'):null;
+const halfPaid=(c,p)=>{const w=paidOf(c);return w==='both'||w===p;};
 function payStatus(Y,m){
   const ch=state.checks[mKey(Y,m)]||{};
-  let tot=0,e=0,l=0,n=0,done=0;
+  let tot=0,e=0,l=0,n=0,done=0,half=0;
   /* Beløbet fordeles efter hvem posten tilhører – ikke hvem der satte fluebenet. Fælles poster deles 50/50. */
-  rowsFor(Y,m).forEach(s=>s.rows.forEach(r=>{if(r.pending)return;n++;tot+=r.amt;const c=ch[r.key];if(c){done++;
-    if(s.g==='emilie')e+=r.amt;else if(s.g==='leon')l+=r.amt;else{e+=r.amt/2;l+=r.amt/2;}}}));
-  return {tot,e,l,n,done};
+  rowsFor(Y,m).forEach(s=>s.rows.forEach(r=>{if(r.pending)return;n++;tot+=r.amt;const c=ch[r.key];if(!c)return;
+    if(s.g==='emilie'){e+=r.amt;done++;}else if(s.g==='leon'){l+=r.amt;done++;}
+    else{if(halfPaid(c,'emilie'))e+=r.amt/2;if(halfPaid(c,'leon'))l+=r.amt/2;if(paidOf(c)==='both')done++;else half++;}}));
+  return {tot,e,l,n,done,half};
 }
 const notesFor=(Y,m,row)=>state.notes.filter(n=>n.month===mKey(Y,m)&&(n.row??null)===row);
 const noteHtml=n=>`<div class="note ${pCls(n.by)}"><div><b>${esc(n.by)}</b> ${esc(n.text)}<div class="sub">${shortDate(n.at)}</div></div><button class="x" data-delnote="${n.id}" aria-label="Slet note"><i class="ti ti-x"></i></button></div>`;
@@ -849,7 +865,7 @@ function checkView(){
     <div class="row" style="font-size:13px;flex-wrap:wrap">
       <span><span class="dot" style="background:var(--emilie)"></span>Emilie ${kr(st.e)}</span>
       <span><span class="dot" style="background:var(--leon)"></span>Leon ${kr(st.l)}</span>
-      <span class="label">${st.done} af ${st.n} poster</span>
+      <span class="label">${st.done} af ${st.n} poster${st.half?` · ${st.half} halvt betalt`:''}</span>
     </div>
   </div>
   ${rowsFor(Y,m).map(s=>`<div class="card list">
@@ -857,10 +873,16 @@ function checkView(){
     ${s.rows.map(r=>{
       const c=ch[r.key],ns=notesFor(Y,m,r.key);
       if(r.pending)return `<div class="item" data-pendbill="${r.key}"><button class="chk" style="border-style:dashed" aria-label="Indtast regning for ${esc(r.name)}"><i class="ti ti-plus" style="color:var(--muted);font-size:15px"></i></button><div class="nm"><span>${esc(r.name)}</span><div class="sub">Afventer regning · tryk for at indtaste</div></div><span class="pill">Indtast</span></div>`;
-      return `<div class="item ${c?'done':''}" data-row="${r.key}" data-rowname="${esc(r.name)}">
-        <button class="chk ${c?pCls(c.by):''}" data-chk="${r.key}" aria-label="${c?'Fjern flueben':'Marker som betalt'}: ${esc(r.name)}">${c?(c.by==='Leon'?'L':'E'):''}</button>
+      const sh2=isSharedG(s.g),pw=paidOf(c),part=sh2&&c&&pw!=='both';
+      const chkCls=!c?'':part?'half '+(pw==='leon'?'l':'e'):sh2?'both':pCls(c.by);
+      const chkTxt=!c?'':part?(pw==='leon'?'L':'E'):sh2?'':(c.by==='Leon'?'L':'E');
+      const status=!c?'':part?`<span class="who-${pw==='leon'?'l':'e'}">${pw==='leon'?'Leon':'Emilie'} har betalt sin halvdel</span> · ${pw==='leon'?'Emilie':'Leon'} mangler`
+        :sh2?`Begge har betalt · afkrydset af <span class="who-${pCls(c.by)}">${esc(c.by)}</span> ${shortDate(c.at)}`
+        :`<span class="who-${pCls(c.by)}">Afkrydset af ${esc(c.by)}</span> · ${shortDate(c.at)}`;
+      return `<div class="item ${c&&!part?'done':''}" data-row="${r.key}" data-rowname="${esc(r.name)}">
+        <button class="chk ${chkCls}" data-chk="${r.key}" aria-label="${c?'Ret flueben':'Marker som betalt'}: ${esc(r.name)}">${sh2&&c&&!part?'<i class="ti ti-check" style="font-size:17px"></i>':chkTxt}</button>
         <div class="nm"><span>${esc(r.name)}</span>${ns.length?'<i class="ti ti-message noteicon"></i>':''}
-          <div class="sub">${c?`${r.x?dayPrefix(r.x):''}<span class="who-${pCls(c.by)}">Afkrydset af ${esc(c.by)}</span> · ${shortDate(c.at)}${GROUPS[s.g]?.shared||s.g==='ekstra'?' · delt 50/50':''}`:(r.x?.day?`${dayPrefix(r.x).replace(/ · $/,'')}`:'Tryk for at tilføje dato eller note')}</div>
+          <div class="sub">${c?`${r.x?dayPrefix(r.x):''}${status}`:(r.x?.day?`${dayPrefix(r.x).replace(/ · $/,'')}`:'Tryk for at tilføje dato eller note')}</div>
           ${ns.map(noteHtml).join('')}
         </div>
         <div class="v">${kr2(r.amt)}${GROUPS[s.g]?.shared||s.g==='ekstra'?halfSub(r.amt):''}</div>
@@ -877,9 +899,33 @@ function toggleCheck(key){
   const Y=selY(),m=selM(),k=mKey(Y,m);
   state.checks[k]??={};
   const name=rowsFor(Y,m).flatMap(s=>s.rows).find(r=>r.key===key)?.name||'';
+  if(isSharedKey(key))return openPaidSheet(key,name);
   if(state.checks[k][key]){delete state.checks[k][key];addLog(`Fjernede flueben ved ${name} (${mName(Y,m)})`);}
   else{state.checks[k][key]={by:state.me,at:Date.now()};addLog(`Markerede ${name} som betalt (${mName(Y,m)})`);}
   save();const y=window.scrollY;render();window.scrollTo(0,y);
+}
+/* Fælles post: vælg om begge har betalt eller kun den ene halvdel */
+function openPaidSheet(key,name){
+  const Y=selY(),m=selM(),k=mKey(Y,m),c=state.checks[k]?.[key],cur=paidOf(c);
+  const row=rowsFor(Y,m).flatMap(s=>s.rows).find(r=>r.key===key),half=row?kr2(row.amt/2):'';
+  const opt=(v,icon,label,sub)=>`<button class="adjbtn paidopt ${cur===v?'on':''}" data-paid="${v}"><i class="ti ${icon}"></i><span style="flex:1;text-align:left">${label}<span class="sub" style="display:block">${sub}</span></span>${cur===v?'<i class="ti ti-check"></i>':''}</button>`;
+  sh.innerHTML=`<h3>${esc(name)}</h3>
+    <p class="label" style="margin:-8px 0 14px">Fælles post · ${MONTHS[m]} ${Y} · ${half} hver</p>
+    <p class="label" style="margin-bottom:8px">Hvem har betalt?</p>
+    ${opt('both','ti-users','Begge har betalt','Hele beløbet er betalt')}
+    ${opt('emilie','ti-user','Kun Emilie',`Emilies halvdel på ${half}`)}
+    ${opt('leon','ti-user','Kun Leon',`Leons halvdel på ${half}`)}
+    ${c?opt('none','ti-x','Ingen har betalt','Fjern fluebenet'):''}
+    <div class="btns"><button class="btn sec" id="pCancel">Luk</button></div>`;
+  bg.classList.add('open');
+  document.getElementById('pCancel').onclick=closeSheet;
+  sh.querySelectorAll('[data-paid]').forEach(b=>b.onclick=()=>{
+    const v=b.dataset.paid;state.checks[k]??={};
+    if(v==='none'){delete state.checks[k][key];addLog(`Fjernede flueben ved ${name} (${mName(Y,m)})`);}
+    else{state.checks[k][key]={by:state.me,at:Date.now(),paid:v};
+      addLog(`${name} (${mName(Y,m)}): ${v==='both'?'betalt af begge':v==='emilie'?'Emilie har betalt sin halvdel':'Leon har betalt sin halvdel'}`);}
+    save();closeSheet();const y=window.scrollY;render();window.scrollTo(0,y);
+  });
 }
 function addNote(text,row){
   text=text.trim();if(!text)return false;

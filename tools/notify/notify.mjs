@@ -68,12 +68,21 @@ if (process.env.TEST === '1') {
     const checks = (await db.collection('checks').doc(mKey(Y, m)).get()).data()?.v || {};
     for (const d of itemsSnap.docs) {
       const x = { id: d.id, ...d.data() };
-      if (!x.day || checks[x.id]) continue;
+      if (!x.day) continue;
       const amt = val(x, Y, m);
       if (!(amt > 0) || +drawDate(x, Y, m) !== +tomorrow) continue;
-      const line = `${x.name} · ${kr(amt)}${SHARED.has(x.g) ? ' (fælles)' : ''}`;
-      if (x.g === 'emilie' || SHARED.has(x.g)) msgs.Emilie.push(line);
-      if (x.g === 'leon' || SHARED.has(x.g)) msgs.Leon.push(line);
+      const c = checks[x.id];
+      if (SHARED.has(x.g)) {
+        // Fælles: hver får besked, indtil deres egen halvdel er betalt (paid: both/emilie/leon; mangler = both)
+        const paid = c ? (c.paid || 'both') : null;
+        const line = `${x.name} · din halvdel ${kr(amt / 2)} (fælles)`;
+        if (paid !== 'both' && paid !== 'emilie') msgs.Emilie.push(line);
+        if (paid !== 'both' && paid !== 'leon') msgs.Leon.push(line);
+      } else if (!c) {
+        const line = `${x.name} · ${kr(amt)}`;
+        if (x.g === 'emilie') msgs.Emilie.push(line);
+        if (x.g === 'leon') msgs.Leon.push(line);
+      }
     }
   }
 }
