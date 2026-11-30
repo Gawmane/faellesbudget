@@ -840,8 +840,9 @@ function checkView(){
   const k=mKey(Y,m),ch=state.checks[k]||{},st=payStatus(Y,m);
   const pct=v=>st.tot?v/st.tot*100:0;
   const bo=sumG('bolig',Y,m)/2,fo=sumG('forbrug',Y,m)/2,ex=exSum(Y,m)/2,miss=missing(Y,m).map(x=>x.name);
-  /* Pr. person: andel af udgifterne − omregning = overfør i alt.
-     Mangler = andel − afkrydsede poster − omregning (aldrig under 0). Afkrydset sammenlignes med andelen, ikke med overførslen. */
+  /* Pr. person: andel af udgifterne − omregning = overfør i alt; overfør i alt − betalt = mangler.
+     Betalt = afkrydsede poster, men højst overfør i alt: omregningen (penge der allerede stod på kontoen)
+     har dækket resten af posterne. Så går linjerne altid op. */
   const rest=p=>Math.max(0,pays(p,Y,m)-(p==='emilie'?st.e:st.l)-credit(p,Y,m));
   const xferRow=p=>{const G=GROUPS[p],share=pays(p,Y,m),c=credit(p,Y,m),paid=p==='emilie'?st.e:st.l,r=rest(p);
     const line=(l,v,b)=>`<div class="xl${b?' tot':''}"><span>${l}</span><span>${v}</span></div>`;
@@ -854,7 +855,7 @@ function checkView(){
         <div class="xlines">
           ${c?line('Din andel',kr2(share))+line(c>0?'Omregning':'Omregning (mangler)',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
           ${line('Overfør i alt',kr2(xfer(p,Y,m)),true)}
-          ${paid>0?line('Afkrydset (betalt)',kr2(paid)):''}
+          ${paid>0?line('Betalt (afkrydset)','− '+kr2(Math.min(paid,Math.max(0,xfer(p,Y,m)))))+line('Mangler',r>0.005?kr2(r):'0 kr.',true):''}
         </div>
       </div></div>`;};
   const adj=adjOf(Y,m);
