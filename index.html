@@ -119,6 +119,9 @@ nav.bottom button{border:0;background:none;display:flex;flex-direction:column;al
 .noteicon{font-size:15px;color:var(--muted);margin-left:4px;vertical-align:-2px}
 .daytag{display:inline-flex;align-items:center;gap:3px;background:#fde8e8;color:#e05a68;border-radius:99px;padding:1px 7px 1px 5px;font-size:11px;font-weight:600;margin-right:4px;vertical-align:1px;white-space:nowrap}
 .daytag i{font-size:12px}
+.termtag{display:inline-flex;align-items:center;gap:3px;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:1px 7px 1px 5px;font-size:11px;font-weight:600;margin-right:4px;vertical-align:1px;white-space:nowrap}
+.termtag i{font-size:12px}
+.await.term{background:var(--accent-soft);color:var(--accent)}
 .xfer{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .xfer:first-of-type{margin-top:8px}
 .xfer b{font-size:15px}
@@ -469,6 +472,17 @@ function render(keep){
   if(!keep)window.scrollTo(0,0);
 }
 
+/* Kreditforeningslånet er fordelt ud på hver måned i budgettet, men banken trækker hele kvartalsterminen
+   sidste bankdag i marts, juni, september og december. termInfo markerer de måneder.
+   Et beløb over 8.000 kr. er selve terminen (fx første termin i dec. 2026); ellers er terminen ca. 3 × månedsbeløbet. */
+const TERMS={re:/kreditforening|totalkredit/i,months:[2,5,8,11]};
+function termInfo(Y,m){
+  if(!active(Y,m)||!TERMS.months.includes(m))return null;
+  const x=state.items.find(i=>TERMS.re.test(i.name));if(!x)return null;
+  const v=+val(x,Y,m)||0;if(!v)return null;
+  const d=lastBankDate(Y,m);
+  return {x,mon:v,amt:v>8000?v:3*v,exact:v>8000,dTxt:['søn.','man.','tirs.','ons.','tors.','fre.','lør.'][d.getDay()]+' '+d.getDate()+'. '+M3[m]};
+}
 /* Påmindelser: poster med trækdato, der ikke er krydset af. Vises fra dagen før trækket.
    Egne poster vises kun for ejeren, fælles poster (bolig/forbrug) for begge. */
 function drawDate(x,Y,m){
@@ -528,6 +542,7 @@ function home(){
     </div>
     <p class="label" style="margin-top:6px"><i class="ti ti-calendar-event"></i> Overføres ${transferDay(Y,m)}, så pengene er klar den 1.${exN?` · inkl. ${exN} uforudset${exN>1?'e':''}`:''}</p>
     ${(()=>{const st=payStatus(Y,m);if(!st.done)return '';const nN=state.notes.filter(n=>n.month===mKey(Y,m)).length;return `<p class="label" data-go2="check" style="margin-top:6px;cursor:pointer"><i class="ti ti-checklist"></i> Betalt ${kr(st.e+st.l)} af ${kr(st.tot)} · <span class="who-e">E ${kr(st.e)}</span> · <span class="who-l">L ${kr(st.l)}</span>${nN?` · ${nN} ${nN===1?'note':'noter'}`:''} <i class="ti ti-chevron-right"></i></p>`;})()}
+    ${(()=>{const t=termInfo(Y,m);return t?`<div class="await term" data-go2="check"><i class="ti ti-building-bank"></i><div style="flex:1"><b>${esc(t.x.name)}: banken trækker ${t.exact?'':'ca. '}${kr2(t.amt)}</b><br>Hele kvartalsterminen trækkes ${t.dTxt}${t.exact?'':` · i budgettet ${kr2(t.mon)} pr. måned`}</div><i class="ti ti-chevron-right"></i></div>`:'';})()}
     ${miss.length?`<div class="await" data-open="forbrug"><i class="ti ti-hourglass-high"></i><div style="flex:1"><b>Afventer: ${esc(miss.join(', '))}</b><br>Beløbet kommer oveni, når regningen er tastet ind</div><i class="ti ti-chevron-right"></i></div>`:''}
     <div class="bars">${MONTHS.map((_,i)=>{
       if(!active(Y,i))return `<button class="off" style="height:4%" aria-label="${MONTHS[i]}: før budgettet startede" tabindex="-1"><span class="tip"><b>${M3[i]}.</b>Før start</span></button>`;
@@ -903,6 +918,7 @@ function checkView(){
         <button class="chk ${chkCls}" data-chk="${r.key}" aria-label="${c?'Ret flueben':'Marker som betalt'}: ${esc(r.name)}">${sh2&&c&&!part?'<i class="ti ti-check" style="font-size:17px"></i>':chkTxt}</button>
         <div class="nm"><span>${esc(r.name)}</span>${ns.length?'<i class="ti ti-message noteicon"></i>':''}
           <div class="sub">${c?`${r.x?dayPrefix(r.x):''}${status}`:(r.x?.day?`${dayPrefix(r.x).replace(/ · $/,'')}`:'Tryk for at tilføje dato eller note')}</div>
+          ${(()=>{const t=termInfo(Y,m);return t&&t.x.id===r.key?`<div style="margin-top:3px"><span class="termtag"><i class="ti ti-building-bank"></i>Kvartalsmåned · banken trækker ${t.exact?'':'ca. '}${kr2(t.amt)}</span></div>`:'';})()}
           ${ns.map(noteHtml).join('')}
         </div>
         <div class="v">${kr2(r.amt)}${GROUPS[s.g]?.shared||s.g==='ekstra'?halfSub(r.amt):''}</div>
