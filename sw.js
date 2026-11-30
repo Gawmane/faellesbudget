@@ -1,10 +1,10 @@
 // Service worker: gør at appen kan installeres og åbner hurtigt, også uden net.
 // Data synkroniseres af Firebase selv; her caches kun selve app-filerne.
 // Hæv VERSION når filerne ændres, så telefonerne henter den nye udgave.
-const VERSION = 'v19';
+const VERSION = 'v20';
 const CACHE = 'faellesbudget-' + VERSION;
 const SHELL = ['./', './index.html', './firebase-config.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png', './icons/badge.png'];
 const CDN = ['https://www.gstatic.com/firebasejs/', 'https://cdn.jsdelivr.net/npm/@tabler/'];
 
 self.addEventListener('install', e => {
@@ -46,7 +46,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { const j = e.data ? e.data.json() : {}; d = j.data || j.notification || j; } catch { d = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Fællesbudget', {
-    body: d.body || '', icon: './icons/icon-192.png', badge: './icons/favicon.png',
+    body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge.png',
     tag: d.tag || 'faellesbudget', data: { url: d.url || './#check' }
   }));
 });
