@@ -123,7 +123,12 @@ nav.bottom button{border:0;background:none;display:flex;flex-direction:column;al
 .xfer:first-of-type{margin-top:8px}
 .xfer b{font-size:15px}
 .xfer .sub{font-size:12px;color:var(--muted);line-height:1.4;margin-top:2px}
-.xamt{font-size:20px;font-weight:700;white-space:nowrap}
+.xamt{font-size:18px;font-weight:700;white-space:nowrap}
+.xfer{align-items:flex-start}
+.xlines{margin-top:8px;font-size:13px}
+.xl{display:flex;justify-content:space-between;gap:10px;padding:2px 0;color:var(--muted)}
+.xl span:last-child{white-space:nowrap;text-align:right}
+.xl.tot{color:var(--ink);font-weight:600;border-top:1px solid var(--line);margin-top:2px;padding-top:4px}
 .adjlist{margin-top:12px;border-top:1px solid var(--line);padding-top:6px}
 .adj{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px;cursor:pointer}
 .adj i{font-size:20px}
@@ -835,22 +840,32 @@ function checkView(){
   const k=mKey(Y,m),ch=state.checks[k]||{},st=payStatus(Y,m);
   const pct=v=>st.tot?v/st.tot*100:0;
   const bo=sumG('bolig',Y,m)/2,fo=sumG('forbrug',Y,m)/2,ex=exSum(Y,m)/2,miss=missing(Y,m).map(x=>x.name);
-  const xferRow=p=>{const G=GROUPS[p];return `<div class="xfer">
+  /* Pr. person: andel af udgifterne − omregning = overfør i alt.
+     Mangler = andel − afkrydsede poster − omregning (aldrig under 0). Afkrydset sammenlignes med andelen, ikke med overførslen. */
+  const rest=p=>Math.max(0,pays(p,Y,m)-(p==='emilie'?st.e:st.l)-credit(p,Y,m));
+  const xferRow=p=>{const G=GROUPS[p],share=pays(p,Y,m),c=credit(p,Y,m),paid=p==='emilie'?st.e:st.l,r=rest(p);
+    const line=(l,v,b)=>`<div class="xl${b?' tot':''}"><span>${l}</span><span>${v}</span></div>`;
+    return `<div class="xfer">
       <div class="avatar" style="width:36px;height:36px;font-size:14px;background:${G.soft};color:${G.color}">${G.initial}</div>
-      <div style="flex:1;min-width:0"><b>Overfør ${G.name}</b>
-        <div class="sub">${[['Egne',sumG(p,Y,m)],['½ bolig',bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}${(()=>{const c=credit(p,Y,m);return c>0?` − omregning ${kr2(c)}`:c<0?` + omregning ${kr2(-c)}`:'';})()}</div>
-      ${(()=>{const paid=p==='emilie'?st.e:st.l,full=xfer(p,Y,m);
-        return paid>0?`<div class="sub" style="color:var(--ink)">I alt ${kr2(full)} − allerede betalt ${kr2(paid)}</div>`:'';})()}</div>
-      ${(()=>{const rest=xfer(p,Y,m)-(p==='emilie'?st.e:st.l);return rest>0.005?`<div class="xamt">${kr2(rest)}</div>`:`<div class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</div>`;})()}</div>`;};
+      <div style="flex:1;min-width:0">
+        <div class="row"><b>Overfør ${G.name}</b>${r>0.005?`<span class="xamt">${kr2(r)}</span>`:`<span class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</span>`}</div>
+        ${r>0.005&&paid>0?`<div class="sub" style="text-align:right;margin-top:0">mangler</div>`:''}
+        <div class="sub">${[['Egne',sumG(p,Y,m)],['½ bolig',bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
+        <div class="xlines">
+          ${c?line('Din andel',kr2(share))+line(c>0?'Omregning':'Omregning (mangler)',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
+          ${line('Overfør i alt',kr2(xfer(p,Y,m)),true)}
+          ${paid>0?line('Afkrydset (betalt)',kr2(paid)):''}
+        </div>
+      </div></div>`;};
   const adj=adjOf(Y,m);
   const splitTxt={both:'deles 50/50',emilie:'kun Emilie',leon:'kun Leon'};
   return `<div class="back"><h2>Tjekliste</h2></div>
   <div class="card xfercard">
     <div class="row"><p class="label">Overførsel til ${mName(Y,m)} · ${transferDay(Y,m)}</p>${monthNav()}</div>
     ${xferRow('emilie')}${xferRow('leon')}
-    ${st.e+st.l>0?`<div class="row" style="margin-top:10px;font-size:14px"><span>Mangler at overføre i alt</span><b>${kr2(Math.max(0,xferTotal(Y,m)-st.e-st.l))}</b></div>
-    <p class="label" style="margin-top:2px">I alt til fælleskontoen ${kr2(xferTotal(Y,m))} · allerede betalt ${kr2(st.e+st.l)}</p>`
-    :`<div class="row" style="margin-top:10px;font-size:14px"><span>I alt til fælleskontoen</span><b>${kr2(xferTotal(Y,m))}</b></div>`}
+    <div class="row" style="margin-top:10px;font-size:14px"><span>I alt til fælleskontoen</span><b>${kr2(xferTotal(Y,m))}</b></div>
+    ${st.e+st.l>0?`<div class="row" style="margin-top:4px;font-size:14px"><span>Mangler stadig</span><b>${rest('emilie')+rest('leon')>0.005?kr2(rest('emilie')+rest('leon')):'0 kr. – alt er betalt'}</b></div>
+    <p class="label" style="margin-top:2px">${['emilie','leon'].map(p=>`${GROUPS[p].name} ${rest(p)>0.005?kr2(rest(p)):'betalt'}`).join(' · ')}</p>`:''}
     ${adj.length?`<p class="label" style="margin-top:4px">Udgifter i alt ${kr2(total(Y,m))}${xferTotal(Y,m)<total(Y,m)?` · ${kr2(total(Y,m)-xferTotal(Y,m))} står allerede på kontoen`:` · der mangler ${kr2(xferTotal(Y,m)-total(Y,m))} på kontoen`}</p>`:''}
     <div class="adjlist">
       ${adj.map(a=>`<div class="adj" data-adj="${a.id}">
