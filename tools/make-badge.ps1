@@ -29,10 +29,7 @@ function Wave($dy, $h) {
 # Øverste seddel og bunkens kant nedenunder
 $g.FillPath($white, (Wave 0 38))
 $g.FillPath($white, (Wave 42 8))
-# Mønstret på sedlen skåret ud: en cirkel i hver side
 $g.CompositingMode = 'SourceCopy'
-$g.FillEllipse($clear, 13, 39, 13, 13)
-$g.FillEllipse($clear, 70, 34, 13, 13)
 # Smal spalte på hver side af banderolen, så den skiller sig ud
 $g.FillRectangle($clear, 36, 10, 24, 80)
 $g.CompositingMode = 'SourceOver'
