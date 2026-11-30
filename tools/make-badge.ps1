@@ -1,6 +1,6 @@
 # Laver det lille ikon til notifikationslinjen (Android "badge").
 # Det skal være hvidt på gennemsigtig baggrund: telefonen bruger kun formen.
-# Motiv: to pengesedler. Kør: powershell -File tools\make-badge.ps1
+# Motiv: et bundt pengesedler med en banderole om midten. Kør: powershell -File tools\make-badge.ps1
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
 $S = 96
@@ -18,19 +18,26 @@ function RoundRect($x, $y, $w, $h, $r) {
   $p.CloseFigure(); return $p
 }
 
-# Bageste seddel (forskudt op og til højre)
-$g.FillPath($white, (RoundRect 18 12 74 46 7))
-# Mellemrum rundt om den forreste seddel, så de to sedler kan skelnes
+# Bølget strimmel: øverste kant er en S-kurve fra venstre til højre, $h høj, flyttet $dy ned
+function Wave($dy, $h) {
+  $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $p.AddBezier(4, 30+$dy, 34, 14+$dy, 62, 40+$dy, 92, 24+$dy)
+  $p.AddLine(92, 24+$dy, 92, 24+$dy+$h)
+  $p.AddBezier(92, 24+$dy+$h, 62, 40+$dy+$h, 34, 14+$dy+$h, 4, 30+$dy+$h)
+  $p.CloseFigure(); return $p
+}
+# Øverste seddel og bunkens kant nedenunder
+$g.FillPath($white, (Wave 0 38))
+$g.FillPath($white, (Wave 42 8))
+# Mønstret på sedlen skåret ud: en cirkel i hver side
 $g.CompositingMode = 'SourceCopy'
-$g.FillPath($clear, (RoundRect 0 30 82 56 10))
+$g.FillEllipse($clear, 13, 39, 13, 13)
+$g.FillEllipse($clear, 70, 34, 13, 13)
+# Smal spalte på hver side af banderolen, så den skiller sig ud
+$g.FillRectangle($clear, 36, 10, 24, 80)
 $g.CompositingMode = 'SourceOver'
-# Forreste seddel
-$g.FillPath($white, (RoundRect 5 35 72 46 7))
-# Mønstret på forreste seddel skåret ud: cirkel i midten og prikker i hjørnerne
-$g.CompositingMode = 'SourceCopy'
-$g.FillEllipse($clear, 28, 45, 26, 26)
-$g.FillEllipse($clear, 12, 54, 8, 8)
-$g.FillEllipse($clear, 62, 54, 8, 8)
+# Banderolen
+$g.FillRectangle($white, 38, 23, 20, 58)
 
 $out = Join-Path $root 'icons\badge.png'
 $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
