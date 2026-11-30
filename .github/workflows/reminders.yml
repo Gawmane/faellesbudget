@@ -2,7 +2,11 @@ name: Påmindelser
 
 on:
   schedule:
-    - cron: '0 6 * * *'   # hver dag kl. 06 UTC (kl. 7 om vinteren, kl. 8 om sommeren i Danmark)
+    # GitHub starter planlagte job ofte flere timer for sent, og hele klokkeslæt er mest belastede.
+    # Derfor to tider om natten (UTC); notify.mjs sender kun én gang pr. dag.
+    - cron: '17 23 * * *'   # kl. 00.17 vinter / 01.17 sommer i Danmark
+    - cron: '17 3 * * *'    # kl. 04.17 vinter / 05.17 sommer (reserve)
+    - cron: '0 6 * * *'     # kl. 07 vinter / 08 sommer (reserve)
   workflow_dispatch:
     inputs:
       test:

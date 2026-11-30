@@ -54,6 +54,12 @@ const tokens = tokensSnap.docs.map(d => ({ token: d.id, who: d.data().who }));
 console.log(`${tokens.length} telefon(er) forbundet`);
 
 const msgs = { Emilie: [], Leon: [] };
+const todayKey = `${ty}-${String(tm).padStart(2, '0')}-${String(td).padStart(2, '0')}`;
+const metaRef = db.collection('meta').doc('notify');
+if (process.env.TEST !== '1' && (await metaRef.get()).data()?.lastDate === todayKey) {
+  console.log(`Påmindelser for ${todayKey} er allerede sendt`);
+  process.exit(0);
+}
 if (process.env.TEST === '1') {
   for (const p in msgs) msgs[p].push({ test: true });
 } else {
@@ -96,3 +102,4 @@ for (const { who, t, data } of sends) {
     }
   }
 }
+if (process.env.TEST !== '1') await metaRef.set({ lastDate: todayKey, at: Date.now(), sent: sends.length });
