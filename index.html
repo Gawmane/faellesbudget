@@ -378,7 +378,7 @@ async function startSync(){
     await batch.commit();
   }
   const ready=new Set();
-  const done=c=>{ready.add(c);if(ready.size===6&&!booted){booted=true;showApp();}else if(booted)renderKeep();};
+  const done=c=>{ready.add(c);if(ready.size===6&&!booted){booted=true;migrateLoans();showApp();}else if(booted)renderKeep();};
   for(const c of ['items','extras','notes','checks','adjust']){
     unsubs.push(onSnapshot(collection(db,H.base+c),{includeMetadataChanges:false},s=>{applySnap(c,s);done(c);},err));
   }
@@ -1045,6 +1045,7 @@ function checkView(){
         </div>
         <div class="v">${kr2(r.amt)}${GROUPS[s.g]?.shared||s.g==='ekstra'?halfSub(r.amt):''}</div>
       </div>`;}).join('')}
+    ${GROUPS[s.g]&&!GROUPS[s.g].variable?`<button class="add" data-new="${s.g}" style="margin-top:6px"><i class="ti ti-plus"></i>Tilføj post</button>`:''}
   </div>`).join('')}
   <div class="card">
     <p class="label" style="margin-bottom:8px">Noter til ${mName(Y,m)}</p>
@@ -1097,6 +1098,7 @@ function openRowNote(key,name){
   sh.innerHTML=`<h3>${esc(name)}</h3>
     <p class="label" style="margin:-8px 0 14px">${MONTHS[m]} ${Y}${c?` · afkrydset af ${esc(c.by)} ${shortDate(c.at)}`:' · ikke afkrydset endnu'}</p>
     ${(()=>{const x=state.items.find(i=>i.id===key);return x?.v&&has(val(x,Y,m))?`<button class="adjbtn" id="rBill" style="margin-bottom:12px"><i class="ti ti-pencil"></i> Ret eller slet regningen (${kr2(+val(x,Y,m))})</button>`:'';})()}
+    ${x&&!x.v?`<button class="adjbtn" id="rEdit" style="margin-bottom:12px"><i class="ti ti-pencil"></i> Ret beløb eller slet posten</button>`:''}
     ${x?`<div class="field"><label for="rDay">Trækkes fra kontoen</label>${daySelect('rDay',x.day)}</div>`:''}
     ${notesFor(Y,m,key).map(noteHtml).join('')}
     <div class="field" style="margin-top:12px"><label for="rNote">Ny note</label><textarea id="rNote" placeholder="Fx Betales først d. 15., når lønnen er gået ind"></textarea></div>
@@ -1104,6 +1106,7 @@ function openRowNote(key,name){
   bg.classList.add('open');
   document.getElementById('rCancel').onclick=closeSheet;
   const rb=document.getElementById('rBill');if(rb)rb.onclick=()=>openBill(state.items.find(i=>i.id===key),Y,m,true);
+  const re=document.getElementById('rEdit');if(re)re.onclick=()=>openSheet(x);
   document.getElementById('rSave').onclick=()=>{
     const msgs=[];
     if(x){const d=readDay(document.getElementById('rDay').value);
@@ -1198,10 +1201,22 @@ let minePerson=null;
 const mineNames=()=>ME.admin&&ME.hh!==H.id?[NA,NB]:[ME.name];
 const persKey=n=>n.toLowerCase()+'_data';
 const $m=s=>document.querySelectorAll('#view '+s);
+/* Lån fra den gamle "Tilføj lån"-knap (privat i Min økonomi) flyttes til almindelige faste poster,
+   så de kommer med i Tjekliste med dato og påmindelser. Kun personen selv eller admin flytter. Id'et er fast, så det ikke dobbelt-oprettes. */
+function migrateLoans(){
+  if(DEMO||!booted||!ME)return;
+  for(const n of Object.keys(state.pers)){
+    const P=state.pers[n];if(!P?.loans?.length||!(ME.admin||ME.name===n))continue;
+    const slot=n===NA?'emilie':'leon';
+    for(const l of P.loans){const id='loan_'+l.id;
+      if(!state.items.some(x=>x.id===id))state.items.push({id,g:slot,name:l.name,icon:'ti-building-bank',v:false,years:{[START.y]:Array(12).fill(+l.amount||0)},day:null,by:n,at:Date.now()});}
+    P.loans=[];save();savePers(n);
+  }
+}
 function listenPers(){
   if(!ME)return;
   const names=mineNames();
-  for(const n of names)unsubs.push(onSnapshot(doc(db,H.base+'pers',persKey(n)),s=>{state.pers[n]=s.exists()?s.data():{};if(booted)renderKeep();},e=>console.warn('pers',e)));
+  for(const n of names)unsubs.push(onSnapshot(doc(db,H.base+'pers',persKey(n)),s=>{state.pers[n]=s.exists()?s.data():{};if(booted){migrateLoans();renderKeep();}},e=>console.warn('pers',e)));
 }
 function savePers(n){if(DEMO)return Promise.resolve();return setDoc(doc(db,H.base+'pers',persKey(n)),strip(state.pers[n]||{})).catch(e=>{console.error(e);toast('Kunne ikke gemme. Tjek forbindelsen.');});}
 const persOf=n=>(state.pers[n]??={});
