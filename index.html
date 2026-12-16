@@ -984,32 +984,32 @@ function checkView(){
     return `<div class="xfer">
       <div class="avatar" style="width:36px;height:36px;font-size:14px;background:${G.soft};color:${G.color}">${G.initial}</div>
       <div style="flex:1;min-width:0">
-        <div class="row"><b>Overfør ${G.name}</b>${r>0.005?`<span class="xamt">${kr2(r)}</span>`:`<span class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</span>`}</div>
+        <div class="row"><b>${H.mine?`${G.name} betaler`:`Overfør ${G.name}`}</b>${r>0.005?`<span class="xamt">${kr2(r)}</span>`:`<span class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</span>`}</div>
         ${r>0.005&&paid>0?`<div class="sub" style="text-align:right;margin-top:0">mangler</div>`:''}
         <div class="sub">${[['Egne',sumG(p,Y,m)],['½ '+H.shared.toLowerCase(),bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
         <div class="xlines">
           ${c?line('Din andel',kr2(share))+line(c>0?'Omregning':'Omregning (mangler)',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
-          ${line('Overfør i alt',kr2(xfer(p,Y,m)),true)}
-          ${paid>0?line('Betalt (afkrydset)','− '+kr2(Math.min(paid,Math.max(0,xfer(p,Y,m)))))+line('Mangler',r>0.005?kr2(r):'0 kr.',true):''}
+          ${line(H.mine?'I alt':'Overfør i alt',kr2(xfer(p,Y,m)),true)}
+          ${paid>0?line('Betalt (afkrydset)','− '+kr2(Math.min(paid,Math.max(0,xfer(p,Y,m)))))+line(H.mine?'Mangler at betale':'Mangler',r>0.005?kr2(r):'0 kr.',true):''}
         </div>
       </div></div>`;};
   const adj=adjOf(Y,m);
   const splitTxt={both:'deles 50/50',emilie:'kun '+NA,leon:'kun '+NB};
   return `<div class="back"><h2>Tjekliste</h2></div>
   <div class="card xfercard">
-    <div class="row"><p class="label">Overførsel til ${mName(Y,m)} · ${transferDay(Y,m)}</p>${monthNav()}</div>
+    <div class="row"><p class="label">${H.mine?`Faste udgifter i ${mName(Y,m)}`:`Overførsel til ${mName(Y,m)} · ${transferDay(Y,m)}`}</p>${monthNav()}</div>
     ${xferRow('emilie')}${xferRow('leon')}
-    <div class="row" style="margin-top:10px;font-size:14px"><span>I alt til fælleskontoen</span><b>${kr2(xferTotal(Y,m))}</b></div>
+    <div class="row" style="margin-top:10px;font-size:14px"><span>${H.mine?`Faste udgifter i alt`:`I alt til fælleskontoen`}</span><b>${kr2(xferTotal(Y,m))}</b></div>
     ${st.e+st.l>0?`<div class="row" style="margin-top:4px;font-size:14px"><span>Mangler stadig</span><b>${rest('emilie')+rest('leon')>0.005?kr2(rest('emilie')+rest('leon')):'0 kr. – alt er betalt'}</b></div>
     <p class="label" style="margin-top:2px">${['emilie','leon'].map(p=>`${GROUPS[p].name} ${rest(p)>0.005?kr2(rest(p)):'betalt'}`).join(' · ')}</p>`:''}
-    ${adj.length?`<p class="label" style="margin-top:4px">Udgifter i alt ${kr2(total(Y,m))}${xferTotal(Y,m)<total(Y,m)?` · ${kr2(total(Y,m)-xferTotal(Y,m))} står allerede på kontoen`:` · der mangler ${kr2(xferTotal(Y,m)-total(Y,m))} på kontoen`}</p>`:''}
-    <div class="adjlist">
+    ${!H.mine&&adj.length?`<p class="label" style="margin-top:4px">Udgifter i alt ${kr2(total(Y,m))}${xferTotal(Y,m)<total(Y,m)?` · ${kr2(total(Y,m)-xferTotal(Y,m))} står allerede på kontoen`:` · der mangler ${kr2(xferTotal(Y,m)-total(Y,m))} på kontoen`}</p>`:''}
+    ${H.mine?'':`<div class="adjlist">
       ${adj.map(a=>`<div class="adj" data-adj="${a.id}">
         <i class="ti ${a.kind==='short'?'ti-circle-plus':'ti-circle-minus'}" style="color:${a.kind==='short'?'#b3402f':'var(--forbrug)'}"></i>
         <div style="flex:1;min-width:0">${esc(a.text||'Omregning')}<div class="sub">${a.kind==='short'?'Mangler på kontoen':'Ekstra på kontoen'} · ${splitTxt[a.split]||''}${a.by?` · ${esc(a.by)}`:''}</div></div>
         <b>${a.kind==='short'?'+':'−'}${kr2(+a.amount)}</b></div>`).join('')}
       <button class="adjbtn" data-newadj><i class="ti ti-calculator"></i> Tilføj omregning</button>
-    </div>
+    </div>`}
     ${miss.length?`<p class="label" style="color:var(--warn);margin-top:8px"><i class="ti ti-hourglass-high"></i> ${esc(miss.join(' og '))} mangler, så beløbene stiger, når regningen er tastet ind</p>`:''}
     ${isTrial(Y,m)?`<p class="label" style="margin-top:8px">${TRIAL_PILL}</p>`:''}
   </div>
