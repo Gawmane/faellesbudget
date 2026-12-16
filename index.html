@@ -121,6 +121,10 @@ nav.bottom button{border:0;background:none;display:flex;flex-direction:column;al
 .daytag i{font-size:12px}
 .termtag{display:inline-flex;align-items:center;gap:3px;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:1px 7px 1px 5px;font-size:11px;font-weight:600;margin-right:4px;vertical-align:1px;white-space:nowrap}
 .termtag i{font-size:12px}
+.salary{display:flex;align-items:center;gap:12px;color:#fff;border-radius:22px;padding:18px 20px;margin-bottom:14px;box-shadow:var(--shadow)}
+.salary p{margin:0;font-size:14px;opacity:.9}
+.salary b{display:block;font-size:30px;font-weight:700;margin-top:2px}
+.salary button{border:0;background:rgba(255,255,255,.22);color:#fff;width:42px;height:42px;border-radius:50%;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .await.term{background:var(--accent-soft);color:var(--accent)}
 .xfer{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .xfer:first-of-type{margin-top:8px}
@@ -536,6 +540,8 @@ function render(keep){
   /* Forsiden: banneret ligger i den blå top under overskriften. Andre sider: øverst med luft. */
   const hero=v.querySelector('header.hero');
   if(hero)hero.insertAdjacentHTML('beforeend',remindBanner());else v.insertAdjacentHTML('afterbegin',remindBanner());
+  /* Husstande uden Ændringer-fane: notifikationskortet står nederst på forsiden */
+  if(H.mine&&hero)v.insertAdjacentHTML('beforeend',pushCard());
   bind();
   if(!keep)window.scrollTo(0,0);
 }
@@ -1150,7 +1156,8 @@ function listenPers(){
 function savePers(n){if(DEMO)return Promise.resolve();return setDoc(doc(db,H.base+'pers',persKey(n)),strip(state.pers[n]||{})).catch(e=>{console.error(e);toast('Kunne ikke gemme. Tjek forbindelsen.');});}
 const persOf=n=>(state.pers[n]??={});
 /* Ældre data havde ét felt "income"; nu er indtægter en liste (løn først) */
-function incomesOf(n){const P=persOf(n);if(!P.incomes)P.incomes=P.income?[{id:'loen',name:'Løn',amount:+P.income}]:[];return P.incomes;}
+const START_SALARY={Rikke:30000,Lasse:40000};
+function incomesOf(n){const P=persOf(n);if(!P.incomes)P.incomes=P.income?[{id:'loen',name:'Løn',amount:+P.income}]:(START_SALARY[n]?[{id:'loen',name:'Løn',amount:START_SALARY[n]}]:[]);return P.incomes;}
 function mineView(){
   const names=ME.admin?[NA,NB]:[ME.name];
   if(!minePerson||!names.includes(minePerson))minePerson=names[0];
@@ -1166,22 +1173,17 @@ function mineView(){
   const add=(attr,label)=>`<button class="add" ${attr} style="margin-top:6px"><i class="ti ti-plus"></i>${label}</button>`;
   return `<div class="back"><h2>Min økonomi</h2></div>
   ${names.length>1?`<div class="chips" style="margin:0 0 12px">${names.map(x=>`<button class="chip" data-mineperson="${x}" style="border:0;cursor:pointer;font-size:14px;${x===n?'background:var(--accent);color:#fff':''}">${esc(x)}</button>`).join('')}</div>`:''}
-  <div class="card">
-    <div class="row"><p class="label">${esc(n)} · ${mName(Y,m)}</p>${monthNav()}</div>
-    <p class="label" style="margin-top:10px">${spendSum?'Tilbage nu':'Tilbage efter det faste'}</p>
-    <p class="big"${red(spendSum?left:afterFixed)}>${kr2(spendSum?left:afterFixed)}</p>
-    <div class="xlines">
-      <div class="xl"><span>Indtægter</span><span>${kr2(incSum)}</span></div>
-      <div class="xl"><span>Faste udgifter</span><span>− ${kr2(fixed)}</span></div>
-      ${spendSum?`<div class="xl tot"><span>Tilbage efter det faste</span><span${red(afterFixed)}>${kr2(afterFixed)}</span></div>
-      <div class="xl"><span>Brugt i ${mName(Y,m)}</span><span>− ${kr2(spendSum)}</span></div>`:''}
-    </div>
+  <div class="row" style="margin:0 0 10px"><p class="label">${mName(Y,m)}</p>${monthNav()}</div>
+  <div class="salary" style="background:${slot==='leon'?'var(--leon)':'var(--emilie)'}">
+    <div style="flex:1"><p>Min løn</p><b>${kr2(incSum)}</b>${incomes.length>1?`<p style="margin-top:4px">${incomes.map(x=>esc(x.name)+' '+kr2(+x.amount)).join(' · ')}</p>`:''}</div>
+    <button data-salary aria-label="Ret løn"><i class="ti ti-pencil"></i></button>
   </div>
-
-  <div class="card list">
-    <div class="row" style="margin-bottom:6px"><p class="label">Mine indtægter</p><b>${kr2(incSum)}</b></div>
-    ${incomes.map(x=>row(`data-pers="incomes" data-pid="${x.id}"`,'ti-cash',x.name,'Tryk for at rette',kr2(+x.amount))).join('')||'<p class="empty" style="padding:8px 0">Tryk nedenfor og skriv din løn</p>'}
-    ${add('data-persnew="incomes"',incomes.length?'Tilføj indtægt':'Tilføj løn')}
+  <div class="card">
+    <p class="label">Tilbage efter det faste</p>
+    <p class="big" style="color:${afterFixed<0?'#b3402f':'var(--forbrug)'}">${afterFixed>0?'+':''}${kr2(afterFixed)}</p>
+    <p class="label">Løn ${kr2(incSum)} − faste udgifter ${kr2(fixed)}</p>
+    ${spendSum?`<div class="xlines"><div class="xl"><span>Brugt i ${mName(Y,m)}</span><span>− ${kr2(spendSum)}</span></div>
+      <div class="xl tot"><span>Tilbage nu</span><span style="color:${left<0?'#b3402f':'var(--forbrug)'}">${left>0?'+':''}${kr2(left)}</span></div></div>`:''}
   </div>
 
   <div class="card list">
@@ -1198,11 +1200,11 @@ function mineView(){
     ${spend.map(x=>`<div class="item" style="cursor:default"><i class="ti ti-receipt ic"></i><div class="nm">${esc(x.text)}<div class="sub">${shortDate(x.at)}</div></div><div class="v">${kr2(+x.amount)}</div><button data-delspend="${x.id}" aria-label="Slet" style="border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 0 4px 8px"><i class="ti ti-x"></i></button></div>`).join('')||`<p class="empty" style="padding:8px 0">Skriv hvad du bruger penge på i ${mName(Y,m)}</p>`}
     <div class="inline" style="margin-top:10px"><input id="sText" placeholder="Fx Tøj"><input id="sAmt" type="number" inputmode="decimal" placeholder="Kr." style="max-width:90px"><button data-addspend>Tilføj</button></div>
   </div>
-  ${pushCard()}`;
+  `;
 }
 /* Ret/tilføj indtægt eller lån i et ark */
 function openPers(n,kind,entry){
-  const isNew=!entry,L=kind==='incomes'?'indtægt':'lån';
+  const isNew=!entry,L=kind==='incomes'?(entry?.name==='Løn'?'løn':'indtægt'):'lån';
   sh.innerHTML=`<h3>${isNew?(kind==='incomes'?'Ny indtægt':'Nyt lån'):'Ret '+L}</h3>
     <div class="field"><label for="pName">Navn</label><input id="pName" value="${esc(entry?.name||(kind==='incomes'&&!incomesOf(n).length?'Løn':''))}" placeholder="${kind==='incomes'?'Fx Løn':'Fx Studielån'}"></div>
     <div class="field"><label for="pAmt">Beløb pr. måned${kind==='incomes'?' (efter skat)':''}</label><input id="pAmt" type="number" inputmode="decimal" step="0.01" value="${entry?+entry.amount:''}" placeholder="0"></div>
@@ -1226,6 +1228,7 @@ function bindMine(){
   $m('[data-mineperson]').forEach(b=>b.onclick=()=>{minePerson=b.dataset.mineperson;render(true);});
   $m('[data-pers]').forEach(b=>b.onclick=()=>{const kind=b.dataset.pers,list=kind==='incomes'?incomesOf(n):(persOf(n).loans||[]);openPers(n,kind,list.find(x=>x.id===b.dataset.pid));});
   $m('[data-persnew]').forEach(b=>b.onclick=()=>openPers(n,b.dataset.persnew,null));
+  $m('[data-salary]').forEach(b=>b.onclick=()=>openPers(n,'incomes',incomesOf(n)[0]||null));
   const addSpend=()=>{const t=document.getElementById('sText').value.trim(),a=parseFloat(document.getElementById('sAmt').value.replace(',','.'));
     if(!t||!(a>0)){toast('Skriv hvad og beløb');return;}const P=persOf(n);P.spend??={};(P.spend[k]??=[]).push({id:'s'+Date.now(),text:t,amount:a,at:Date.now()});savePers(n);render(true);toast('Tilføjet');};
   $m('[data-addspend]').forEach(b=>b.onclick=addSpend);
