@@ -103,9 +103,9 @@ async function runHH({ base, names: [NA, NB], start, trial }) {
   for (const [who, lines] of Object.entries(msgs)) {
     if (!lines.length) continue;
     const data = lines[0].test
-      ? { title: 'Fællesbudget', body: 'Testnotifikation: notifikationer virker på denne telefon.', url: './#check', tag: 'test' }
+      ? { title: 'Fællesbudget', body: 'Testnotifikation: notifikationer virker på denne telefon.', url: './#check', tag: 'test', count: '1' }
       : { title: lines.length === 1 ? 'Husk at betale i morgen' : `Husk at betale ${lines.length} poster i morgen`,
-          body: lines.join('\n') + `\nTrækkes ${dateTxt}. Kryds af i tjeklisten, når det er betalt.`, url: './#check', tag: 'paamindelse-' + dateTxt };
+          body: lines.join('\n') + `\nTrækkes ${dateTxt}. Kryds af i tjeklisten, når det er betalt.`, url: './#check', tag: 'paamindelse-' + dateTxt, count: String(lines.length) };
     for (const t of tokens.filter(t => t.who === who)) sends.push({ who, t, data });
   }
   console.log(`[${NA} og ${NB}] Sender ${sends.length} notifikation(er).`);

@@ -547,6 +547,8 @@ function render(keep){
   /* Forsiden: banneret ligger i den blå top under overskriften. Andre sider: øverst med luft. */
   const hero=v.querySelector('header.hero');
   if(hero)hero.insertAdjacentHTML('beforeend',remindBanner());else v.insertAdjacentHTML('afterbegin',remindBanner());
+  /* Rød prik på app-ikonet = antal poster, der mangler at blive krydset af (kun eget budget) */
+  if(!DEMO&&H.id===ME?.hh&&navigator.setAppBadge){const n=reminders().length;(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{});}
   /* Husstande uden Ændringer-fane: notifikationskortet står nederst på forsiden */
   if(H.mine&&hero)v.insertAdjacentHTML('beforeend',pushCard());
   bind();

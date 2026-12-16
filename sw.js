@@ -1,7 +1,7 @@
 // Service worker: gør at appen kan installeres og åbner hurtigt, også uden net.
 // Data synkroniseres af Firebase selv; her caches kun selve app-filerne.
 // Hæv VERSION når filerne ændres, så telefonerne henter den nye udgave.
-const VERSION = 'v39';
+const VERSION = 'v40';
 const CACHE = 'faellesbudget-' + VERSION;
 const SHELL = ['./', './index.html', './firebase-config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png', './icons/badge.png'];
@@ -45,10 +45,12 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { const j = e.data ? e.data.json() : {}; d = j.data || j.notification || j; } catch { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Fællesbudget', {
+  /* Rød prik med tal på app-ikonet (iPhone med appen på hjemmeskærmen, Android/Chrome). Appen fjerner den, når alt er krydset af. */
+  const dot = self.navigator.setAppBadge ? self.navigator.setAppBadge(+d.count || 1).catch(() => {}) : Promise.resolve();
+  e.waitUntil(Promise.all([dot, self.registration.showNotification(d.title || 'Fællesbudget', {
     body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge.png',
     tag: d.tag || 'faellesbudget', data: { url: d.url || './#check' }
-  }));
+  })]));
 });
 
 self.addEventListener('notificationclick', e => {
