@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- Kilde til PDF-guiden til Rikke og Lasse. Ret teksten her, og kør tools/make-guide.ps1 for at lave en ny PDF. -->
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>Fællesbudget – kom godt i gang</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+@page{size:A4;margin:14mm 14mm 12mm}
+:root{--bg:#f5f0e6;--card:#fbf9f4;--ink:#3d3a35;--muted:#8a857c;--line:#e7e1d5;--accent:#3a6f9a;--rikke:#c4577f;--green:#5d8a5a;--warn:#8a5a0b;--warn-bg:#f8ecd3}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);font-size:11pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hero{background:var(--accent);color:#fff;border-radius:16px;padding:18px 22px;display:flex;align-items:center;gap:16px}
+.hero img{width:58px;height:58px;border-radius:14px;background:#fff}
+.hero h1{margin:0;font-size:22pt}
+.hero p{margin:2px 0 0;opacity:.92}
+h2{font-size:14pt;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+h2 .n{background:var(--accent);color:#fff;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11pt;flex:none}
+.cols{display:flex;gap:12px}
+.cols>div{flex:1}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;break-inside:avoid}
+.box h3{margin:0 0 6px;font-size:11.5pt;display:flex;align-items:center;gap:6px}
+ol,ul{margin:4px 0 0;padding-left:20px}
+li{margin:3px 0}
+.link{font-weight:700;color:var(--accent);font-size:12pt;background:#dce8f2;padding:6px 12px;border-radius:10px;display:inline-block;margin:4px 0}
+.tip{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:8px 12px;margin-top:8px;font-size:10pt;break-inside:avoid}
+.mine{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mine .box b.t{display:block;margin-bottom:2px}
+.k{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 6px;font-weight:600}
+.page2{break-before:page}
+.foot{margin-top:16px;color:var(--muted);font-size:9.5pt;text-align:center}
+i.ti{font-size:1.15em;vertical-align:-2px}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <img src="../icons/icon-192.png" alt="">
+  <div><h1>Fællesbudget</h1><p>Kom godt i gang – til Rikke og Lasse</p></div>
+</div>
+
+<p style="margin:12px 0 0">Appen viser jeres faste udgifter, hvad I hver især betaler, og hvad der er tilbage af lønnen. Den virker på både iPhone og Android og koster ingenting. I logger ind med jeres egen Google-konto (den Gmail, I har givet Emilie).</p>
+
+<h2><span class="n">1</span>Hent appen</h2>
+<p style="margin:0">Åbn dette link på telefonen:<br><span class="link">gawmane.github.io/faellesbudget</span></p>
+<div class="cols" style="margin-top:8px">
+  <div class="box">
+    <h3><i class="ti ti-brand-apple"></i> iPhone</h3>
+    <ol>
+      <li>Åbn linket i <b>Safari</b> (ikke Chrome eller Gmail-appen).</li>
+      <li>Tryk på <b>Del-knappen</b> <i class="ti ti-share-2"></i> nederst.</li>
+      <li>Vælg <b>Føj til hjemmeskærm</b> og tryk <b>Tilføj</b>.</li>
+      <li>Åbn appen fra ikonet på hjemmeskærmen og tryk <b>Log ind med Google</b>.</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h3><i class="ti ti-brand-android"></i> Android</h3>
+    <ol>
+      <li>Åbn linket i <b>Chrome</b>.</li>
+      <li>Tryk på de <b>tre prikker</b> <i class="ti ti-dots-vertical"></i> øverst til højre.</li>
+      <li>Vælg <b>Installer app</b> (eller <b>Føj til startskærm</b>).</li>
+      <li>Åbn appen fra ikonet og tryk <b>Log ind med Google</b>.</li>
+    </ol>
+  </div>
+</div>
+<div class="tip"><i class="ti ti-info-circle"></i> I skal kun logge ind første gang. Står der „Ingen adgang“, så log ud og ind med den Gmail, Emilie har fået.</div>
+
+<h2><span class="n">2</span>Slå notifikationer til</h2>
+<div class="box">
+  <ol>
+    <li>Åbn appen <b>fra ikonet</b> (på iPhone virker det kun derfra).</li>
+    <li>Gå til <b>Overblik</b> og rul helt ned til kortet <b>Notifikationer</b>.</li>
+    <li>Tryk <b>Slå notifikationer til</b> og vælg <b>Tillad</b>.</li>
+  </ol>
+  <p style="margin:6px 0 0">Så får du besked <b>dagen før</b> en regning trækkes, hvis den ikke er krydset af i <b>Tjekliste</b>. Det gælder dine egne poster og jeres fælles.</p>
+</div>
+<div class="tip"><i class="ti ti-bell-off"></i> Står der „blokeret“? <b>iPhone:</b> Indstillinger → Notifikationer → Fællesbudget → Tillad. <b>Android:</b> hold fingeren på app-ikonet → Appinfo → Notifikationer → slå til.</div>
+
+<div class="page2"></div>
+<h2><span class="n">3</span>Min økonomi – det vigtigste</h2>
+<p style="margin:0 0 8px">Tryk <b>Min økonomi</b> <i class="ti ti-user-dollar"></i> i menuen nederst. Siden er din egen: den anden af jer kan ikke se den. (Emilie kan se den, så hun kan hjælpe, hvis noget driller.)</p>
+<div class="mine">
+  <div class="box"><b class="t"><i class="ti ti-cash" style="color:var(--rikke)"></i> Min løn</b>Det farvede kort øverst. Tryk på <b>blyanten</b> <i class="ti ti-pencil"></i> og skriv din løn efter skat.</div>
+  <div class="box"><b class="t"><i class="ti ti-scale" style="color:var(--green)"></i> Tilbage efter det faste</b>Løn minus faste udgifter. <span style="color:var(--green);font-weight:700">Grøn</span> = plus, <span style="color:#b3402f;font-weight:700">rød</span> = minus.</div>
+  <div class="box"><b class="t"><i class="ti ti-list-details" style="color:var(--accent)"></i> Det bruger jeg fast hver måned</b>Dine egne poster (fx fagforening, bilforsikring) og <b>din halvdel af det fælles</b>. Tryk på en post for at rette beløb eller dato. <b>Tilføj fast udgift</b> giver en ny post.</div>
+  <div class="box"><b class="t"><i class="ti ti-receipt" style="color:#c46a2b"></i> Brugt i måneden</b>Skriv hvad du har brugt penge på, fx <span class="k">Gaver</span> <span class="k">300</span>, og tryk <b>Tilføj</b>. Det trækkes fra det, der er tilbage.</div>
+  <div class="box" style="grid-column:span 2"><b class="t"><i class="ti ti-pig-money" style="color:var(--green)"></i> Overført til opsparing</b>Nederst. Appen skriver selv det, der er tilbage i måneden. Satte du mindre ind, så tryk på det og skriv det rigtige beløb. <b>Brug automatisk</b> sætter det tilbage.</div>
+</div>
+<div class="tip"><i class="ti ti-calendar"></i> Brug pilene <b>‹ ›</b> ved måneden for at skifte måned. Når noget er gemt, står der „Gemt“ nederst på skærmen.</div>
+
+<h2><span class="n">4</span>De andre faner</h2>
+<div class="cols">
+  <div class="box"><h3><i class="ti ti-layout-dashboard"></i> Overblik</h3>Hvad I hver skal overføre til de fælles ting i måneden, og hvordan det fordeles mellem jer.</div>
+  <div class="box"><h3><i class="ti ti-checklist"></i> Tjekliste</h3>Kryds en regning af, når den er betalt. Ved fælles poster vælger du, om I begge, kun den ene eller ingen har betalt.</div>
+  <div class="box"><h3><i class="ti ti-chart-bar"></i> År</h3>Året samlet. Kortet med hængelåsen <i class="ti ti-lock"></i> er kun for dig og viser en lagkage med faste udgifter, egne udgifter og opsparing.</div>
+</div>
+
+<h2><span class="n">5</span>Noget der skal rettes?</h2>
+<p style="margin:0">Beløbene og datoerne er gættet til at starte med, så ret dem gerne til. Mangler der noget, eller driller appen, så skriv til Emilie – så bliver appen og denne guide rettet til.</p>
+
+<p class="foot">Fællesbudget · gawmane.github.io/faellesbudget</p>
+</body>
+</html>
