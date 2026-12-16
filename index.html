@@ -840,6 +840,38 @@ function catSums(Y,ms){
 const CATS=[['egne','Emilie og Leons egne','var(--accent)'],['bolig','Bolig','var(--bolig)'],['forbrug','Forbrug','var(--forbrug)'],['ekstra','Uforudsete','var(--extra)']];
 const span=ms=>ms.length?(ms.length===1?M3[ms[0]]:`${M3[ms[0]]}–${M3[ms[ms.length-1]]}`):'';
 
+/* Årsoverblik for én person (kun husstande med "Min økonomi"): faste udgifter, egne udgifter og overskud som lagkage.
+   Bygger på de samme tal som Min økonomi. Måneder: dem der er gået i året; er ingen gået endnu, hele året som forventet. */
+function mineYearCard(Y){
+  const names=ME.admin?[NA,NB]:[ME.name];
+  if(!minePerson||!names.includes(minePerson))minePerson=names[0];
+  const n=minePerson,slot=n===NA?'emilie':'leon',P=state.pers[n]||{};
+  let ms=monthsOf(Y,realized),guess=false;
+  if(!ms.length){ms=monthsOf(Y,active);guess=true;}
+  if(!ms.length)return '';
+  const inc=incomesOf(n).reduce((s,x)=>s+(+x.amount||0),0),loans=(P.loans||[]).reduce((s,l)=>s+(+l.amount||0),0);
+  const income=inc*ms.length;
+  const fixed=sumOver(Y,ms,(y,m)=>xfer(slot,y,m)+loans);
+  const own=ms.reduce((s,m)=>s+((P.spend||{})[mKey(Y,m)]||[]).reduce((a,x)=>a+(+x.amount||0),0),0);
+  const left=income-fixed-own;
+  const parts=[['Faste udgifter',fixed,'var(--bolig)'],['Egne udgifter',own,'var(--extra)'],['Overskud til opsparing',Math.max(0,left),'var(--forbrug)']];
+  const sum=parts.reduce((s,p)=>s+p[1],0)||1;
+  let at=0;const grad=parts.map(([,v,c])=>{const a=at;at+=v/sum*100;return `${c} ${a}% ${at}%`;}).join(',');
+  const col=slot==='leon'?'var(--leon)':'var(--emilie)';
+  return `<div class="card">
+    <div class="row"><p class="label">Kun for ${esc(n)} · ${Y}${ms.length?' · '+span(ms):''}${guess?' (forventet)':''}</p><i class="ti ti-lock" style="color:var(--muted)"></i></div>
+    ${names.length>1?`<div class="chips" style="margin:8px 0 0">${names.map(x=>`<button class="chip" data-mineperson="${x}" style="border:0;cursor:pointer;font-size:14px;${x===n?`background:${col};color:#fff`:''}">${esc(x)}</button>`).join('')}</div>`:''}
+    <p class="label" style="margin-top:12px">Overskud efter alt er betalt</p>
+    <p class="big" style="color:${left<0?'#b3402f':'var(--forbrug)'}">${left>0?'+':''}${kr(left)}</p>
+    <p class="label">kan overføres til opsparing · løn ${kr(income)}</p>
+    <div style="display:flex;align-items:center;gap:18px;margin-top:14px">
+      <div style="flex:none;width:120px;height:120px;border-radius:50%;background:conic-gradient(${grad});-webkit-mask:radial-gradient(circle,transparent 34px,#000 35px);mask:radial-gradient(circle,transparent 34px,#000 35px)"></div>
+      <div style="flex:1;min-width:0">${parts.map(([l,v,c])=>`<div class="row" style="font-size:14px;padding:3px 0;gap:8px"><span><span class="dot" style="background:${c}"></span>${l}</span><span style="white-space:nowrap">${kr(v)}<br><span class="label">${Math.round(v/sum*100)} %</span></span></div>`).join('')}</div>
+    </div>
+    ${left<0?`<p class="label" style="margin-top:8px;color:#b3402f">Der er brugt ${kr(-left)} mere end lønnen</p>`:''}
+  </div>`;
+}
+
 function yearPage(){
   const Y=yearView,ms=monthsOf(Y,realized);
   const tot=sumOver(Y,ms,total);
@@ -873,6 +905,7 @@ function yearPage(){
       <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('leon',y,m)))}</b><span>indsat af ${NB}</span></div>
     </div>
   </div>
+  ${H.mine?mineYearCard(Y):''}
   <div class="card">
     <p class="label">Hvor gik pengene hen?</p>
     <div class="split">${CATS.map(([k,,col])=>`<div style="width:${c[k]/ctot*100}%;background:${col}"></div>`).join('')}</div>
