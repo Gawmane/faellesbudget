@@ -416,7 +416,8 @@ const DEMO=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchP
 if(DEMO&&HH[DEMO]){
   setTimeout(()=>{ME={name:'Emilie',hh:'el',admin:true};setHH(DEMO);const f=fresh();
   state={me:'Emilie',items:f.items,extras:f.extras,log:[],checks:{},notes:[],adjust:[],pers:{}};
-  booted=true;showApp();},0);
+  booted=true;showApp();
+  document.body.insertAdjacentHTML('afterbegin','<div style="position:sticky;top:0;z-index:99;background:#b3402f;color:#fff;text-align:center;padding:10px;font-weight:700;font-size:14px">TESTVISNING på Claudes computer · intet bliver gemt · brug den rigtige app på telefonen</div>');},0);
 }
 if(!DEMO)onAuthStateChanged(auth,async user=>{
   unsubs.forEach(u=>u());unsubs=[];booted=false;
@@ -1419,6 +1420,9 @@ function openSheet(x,g){
         changes.push(!irregular(na)&&!irregular(a)?`${name}: ${kr2(+a[0]||0)} → ${kr2(na[0])} pr. md`:`${name}: nye månedsbeløb for ${Y}`);
       }
       if(!changes.length){closeSheet();return;}
+      /* Senere år, der stadig har de gamle beløb, får også de nye (ellers "springer" fx januar tilbage, når man retter i december) */
+      const old=JSON.stringify(a.map(v=>+v||0));
+      for(const y of Object.keys(x.years).map(Number))if(y>Y&&JSON.stringify(x.years[y].map(v=>+v||0))===old)x.years[y]=[...na];
       x.name=name;x.years[Y]=na;x.day=day;x.by=state.me;x.at=now;
       addLog(changes.join(', ').replace(/^./,c=>c.toUpperCase()));
     }
