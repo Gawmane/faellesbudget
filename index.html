@@ -1416,6 +1416,8 @@ function openBill(x,Y,m,fromCheck){
   };
 }
 
+/* Emilie og Leon: en af ens egne faste poster kan flyttes til ens private Min økonomi */
+const canPrivate=x=>!!x&&!x.v&&!H.mine&&ME&&H.id===ME.hh&&x.g===(ME.name===NA?'emilie':'leon');
 function openSheet(x,g){
   const isNew=!x;const Y=selY();
   if(isNew&&GROUPS[g].variable){
@@ -1446,6 +1448,7 @@ function openSheet(x,g){
     <p class="label">Ændringer gælder for ${Y} og fortsætter i de næste år, indtil I retter dem igen.</p>
     ${x&&x.by?`<p class="label" style="margin-top:6px">Sidst rettet af ${esc(x.by)} · ${when(x.at)}</p>`:''}
     <p class="label err" id="fErr"></p>
+    ${canPrivate(x)?`<button class="adjbtn" id="fPriv" style="margin:4px 0 12px"><i class="ti ti-lock"></i> Flyt til Min økonomi (kun mig)</button>`:''}
     <div class="btns">
       ${isNew?'':'<button class="btn del" id="fDel" aria-label="Slet"><i class="ti ti-trash"></i></button>'}
       <button class="btn sec" id="fCancel">Annuller</button>
@@ -1455,6 +1458,12 @@ function openSheet(x,g){
   const q=id=>document.getElementById(id);
   q('fApply').onclick=()=>{const v=q('fAll').value;if(v==='')return;sh.querySelectorAll('[data-mi]').forEach(i=>i.value=v);};
   q('fCancel').onclick=closeSheet;
+  if(q('fPriv'))q('fPriv').onclick=()=>armed(q('fPriv'),()=>{
+    const amt=+fixedArr(x,Y)[selM()]||+fixedArr(x,Y).find(v=>+v>0)||0;
+    (persOf(ME.name).loans??=[]).push({id:'l'+Date.now(),name:x.name,amount:amt});
+    state.items=state.items.filter(i=>i.id!==x.id);
+    addLog(`Flyttede ${x.name} til Min økonomi`);save();savePers(ME.name);closeSheet();render();toast('Flyttet til Min økonomi');
+  });
   if(q('fDel'))q('fDel').onclick=()=>{
     armed(q('fDel'),()=>{
     state.items=state.items.filter(i=>i.id!==x.id);
