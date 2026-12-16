@@ -215,7 +215,7 @@ import { firebaseConfig, vapidKey } from './firebase-config.js';
    Data: Emilie og Leon i roden af databasen, Rikke og Lasse under households/rl/ (se firestore.rules). */
 const HH={
   el:{id:'el',base:'',title:'Fælleskontoen',names:['Emilie','Leon'],start:{y:2026,m:8},trial:{y:2026,m:10},log:true,shared:'Bolig'},
-  rl:{id:'rl',base:'households/rl/',title:'Fælleskontoen',names:['Rikke','Lasse'],start:{y:2026,m:11},remindFrom:{y:2027,m:0},trial:null,log:false,mine:true,shared:'Fælles'}
+  rl:{id:'rl',base:'households/rl/',title:'Fællesbudget',names:['Rikke','Lasse'],start:{y:2026,m:11},remindFrom:{y:2027,m:0},trial:null,log:false,mine:true,shared:'Fælles'}
 };
 /* Hvem må logge ind, og hvilket budget de ser. Admin kan skifte til de andre husstande. */
 const USERS={
@@ -618,10 +618,10 @@ function home(){
     <small>Hej ${esc(state.me)}${H.id!==ME?.hh?` · du ser ${esc(NA)} og ${esc(NB)}s budget`:""}</small><h1>${H.title}</h1>${ME?.admin?`<button class="who hhswitch" data-hh="${H.id==='el'?'rl':'el'}"><i class="ti ti-arrows-exchange"></i> ${H.id==='el'?'Se Rikke og Lasse':'Tilbage til eget budget'}</button>`:""}</header>
   <div class="card overlap">
     <div class="row" style="align-items:flex-start">
-      <div><p class="label">Indbetaling til ${mName(Y,m)}</p><p class="big">${kr(t)}</p>${hasAdj?`<p class="label">Udgifter ${kr(total(Y,m))} · ${t<total(Y,m)?`−${kr(total(Y,m)-t)} omregning`:`+${kr(t-total(Y,m))} omregning`}</p>`:''}</div>
+      <div><p class="label">${H.mine?`Faste udgifter i alt for ${mName(Y,m)}`:`Indbetaling til ${mName(Y,m)}`}</p><p class="big">${kr(t)}</p>${hasAdj?`<p class="label">Udgifter ${kr(total(Y,m))} · ${t<total(Y,m)?`−${kr(total(Y,m)-t)} omregning`:`+${kr(t-total(Y,m))} omregning`}</p>`:''}</div>
       ${isTrial(Y,m)?TRIAL_PILL:extra.length?`<span class="pill" style="max-width:48%;overflow:hidden;text-overflow:ellipsis" title="${esc(extra.join(', '))}">+ ${esc(extra.join(', '))}</span>`:''}
     </div>
-    <p class="label" style="margin-top:6px"><i class="ti ti-calendar-event"></i> Overføres ${transferDay(Y,m)}, så pengene er klar den 1.${exN?` · inkl. ${exN} uforudset${exN>1?'e':''}`:''}</p>
+    <p class="label" style="margin-top:6px"><i class="ti ti-calendar-event"></i> ${H.mine?`Trækkes fra jeres egne konti i ${mName(Y,m)}`:`Overføres ${transferDay(Y,m)}, så pengene er klar den 1.`}${exN?` · inkl. ${exN} uforudset${exN>1?'e':''}`:''}</p>
     ${(()=>{const st=payStatus(Y,m);if(!st.done)return '';const nN=state.notes.filter(n=>n.month===mKey(Y,m)).length;return `<p class="label" data-go2="check" style="margin-top:6px;cursor:pointer"><i class="ti ti-checklist"></i> Betalt ${kr(st.e+st.l)} af ${kr(st.tot)} · <span class="who-e">E ${kr(st.e)}</span> · <span class="who-l">L ${kr(st.l)}</span>${nN?` · ${nN} ${nN===1?'note':'noter'}`:''} <i class="ti ti-chevron-right"></i></p>`;})()}
     ${(()=>{const t=termInfo(Y,m);return t?`<div class="await term" data-go2="check"><i class="ti ti-building-bank"></i><div style="flex:1"><b>${esc(t.x.name)}: banken trækker ${t.exact?'':'ca. '}${kr2(t.amt)}</b><br>Hele kvartalsterminen trækkes ${t.dTxt}${t.exact?'':` · i budgettet ${kr2(t.mon)} pr. måned`}</div><i class="ti ti-chevron-right"></i></div>`:'';})()}
     ${miss.length?`<div class="await" data-open="forbrug"><i class="ti ti-hourglass-high"></i><div style="flex:1"><b>Afventer: ${esc(miss.join(', '))}</b><br>Beløbet kommer oveni, når regningen er tastet ind</div><i class="ti ti-chevron-right"></i></div>`:''}
@@ -630,7 +630,7 @@ function home(){
       const ms=missing(Y,i).length,ex=exSum(Y,i);
       return `<button data-sel="${idx(Y,i)}" class="${i===m?'sel':''}${ms?' miss':''}${isTrial(Y,i)?' trial':''}" style="height:${Math.max(4,total(Y,i)/max*100)}%" aria-label="${MONTHS[i]}: ${kr(total(Y,i))}"><span class="tip"><b>${M3[i]}.</b>${kr(total(Y,i))}${isTrial(Y,i)?'<br><small>prøveperiode, ca. tal</small>':''}${ex?`<br><small>heraf uforudset ${kr(ex)}</small>`:''}${ms?'<br><small>+ forbrug mangler</small>':''}</span></button>`;
     }).join('')}</div>
-    <p class="label" style="margin-top:12px">${rm.length?`Snit ${kr(ysum/rm.length)}/md · ${kr(ysum)} overført i ${Y}`:`Ingen overførsler endnu i ${Y}`}</p>
+    <p class="label" style="margin-top:12px">${rm.length?`Snit ${kr(ysum/rm.length)}/md · ${kr(ysum)} ${H.mine?`i faste udgifter`:`overført`} i ${Y}`:(H.mine?`Ingen måneder endnu i ${Y}`:`Ingen overførsler endnu i ${Y}`)}</p>
   </div>
   ${H.mine?'':`<div class="quick"><button data-go2="items"><i class="ti ti-list-details"></i>Alle poster<i class="ti ti-chevron-right"></i></button><button data-go2="log"><i class="ti ti-history"></i>Ændringer<i class="ti ti-chevron-right"></i></button></div>`}
   <div class="card">
@@ -645,7 +645,7 @@ function home(){
     ${['emilie','leon'].map(p=>{const G=GROUPS[p];return `
     <div class="card tile" data-open="${p}">
       <div class="avatar" style="background:${G.soft};color:${G.color}">${G.initial}</div>
-      <h3><span style="font-weight:400;color:var(--muted);font-size:13px;display:block">Overfør i alt for ${MONTHS[m].toLowerCase()}</span>${G.name}</h3><p class="label">${items(p).length} poster</p>
+      <h3><span style="font-weight:400;color:var(--muted);font-size:13px;display:block">${H.mine?`Faste udgifter i alt for`:`Overfør i alt for`} ${MONTHS[m].toLowerCase()}</span>${G.name}</h3><p class="label">${items(p).length} poster</p>
       <div class="amt" style="font-size:18px">${kr2(xfer(p,Y,m))}</div>
     </div>`}).join('')}
     <div class="card tile wide" data-open="bolig">
@@ -743,7 +743,7 @@ function extraView(){
   <div class="back"><button data-back aria-label="Tilbage"><i class="ti ti-arrow-left"></i></button>
     <div class="avatar" style="background:var(--extra-soft);color:var(--extra);border-radius:14px"><i class="ti ti-tool"></i></div><h2>Uforudsete</h2></div>
   <div class="card">
-    <div class="row"><p class="label">Overføres i ${mName(Y,m)}</p>${monthNav()}</div>
+    <div class="row"><p class="label">${H.mine?`Trækkes i`:`Overføres i`} ${mName(Y,m)}</p>${monthNav()}</div>
     <p class="big">${kr(exSum(Y,m))}</p>
     <div class="chips"><span class="chip">${NA} ${kr(exSum(Y,m)/2)}</span><span class="chip">${NB} ${kr(exSum(Y,m)/2)}</span></div>
     <p class="label" style="margin-top:12px">${kr(yearSum)} i alt i ${Y}. Alt herinde deles i 2 og lægges oveni månedens overførsel.</p>
@@ -908,7 +908,7 @@ function yearPage(){
   <div class="card wrap">
     <p class="label">Jeres ${Y}${ms.length?` · ${span(ms)}`:''}${ms.some(m=>isTrial(Y,m))?' · inkl. prøveperiode (sep.–nov., ca. tal)':''}</p>
     <p class="big">${kr(tot)}</p>
-    <p class="label">overført til fælleskontoen${Y===START.y?' siden budgettet startede':''}</p>
+    <p class="label">${H.mine?`i faste udgifter`:`overført til fælleskontoen`}${Y===START.y?' siden budgettet startede':''}</p>
     <div class="stats">
       <div><b>${ms.length?kr(tot/ms.length):'–'}</b><span>snit pr. måned</span></div>
       <div><b>${top!=null?MONTHS[top]:'–'}</b><span>dyreste måned${top!=null?' · '+kr(total(Y,top)):''}</span></div>
