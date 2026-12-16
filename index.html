@@ -1204,7 +1204,7 @@ const $m=s=>document.querySelectorAll('#view '+s);
 /* Lån fra den gamle "Tilføj lån"-knap (privat i Min økonomi) flyttes til almindelige faste poster,
    så de kommer med i Tjekliste med dato og påmindelser. Kun personen selv eller admin flytter. Id'et er fast, så det ikke dobbelt-oprettes. */
 function migrateLoans(){
-  if(DEMO||!booted||!ME)return;
+  if(DEMO||!booted||!ME||!H.mine)return; /* Kun Rikke og Lasse: hos Emilie og Leon er de private */
   for(const n of Object.keys(state.pers)){
     const P=state.pers[n];if(!P?.loans?.length||!(ME.admin||ME.name===n))continue;
     const slot=n===NA?'emilie':'leon';
@@ -1257,8 +1257,8 @@ function mineView(){
     ${own.map(x=>row(`data-edit="${x.id}"`,x.icon||'ti-receipt',x.name,`${dayPrefix(x)}${freqText(x,Y)}`,kr2(+val(x,Y,m)||0))).join('')}
     ${row(`data-open="bolig"`,'ti-home',`Min halvdel af ${H.shared.toLowerCase()}`,'Det I deler · tryk for at se',kr2(sharedHalf))}
     ${c?row('style="cursor:default"','ti-calculator','Omregning',c>0?'Står allerede på kontoen':'Mangler på kontoen',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
-    ${loans.map(l=>row(`data-pers="loans" data-pid="${l.id}"`,'ti-building-bank',l.name,'Lån · tryk for at rette',kr2(+l.amount))).join('')}
-    ${add(`data-new="${slot}"`,'Tilføj fast udgift')}
+    ${loans.map(l=>row(`data-pers="loans" data-pid="${l.id}"`,'ti-lock',l.name,'Kun i Min økonomi · tryk for at rette',kr2(+l.amount))).join('')}
+    ${add(H.mine?`data-new="${slot}"`:'data-persnew="loans"','Tilføj fast udgift')}
   </div>
 
   <div class="card list">
@@ -1277,9 +1277,10 @@ function mineView(){
 }
 /* Ret/tilføj indtægt eller lån i et ark */
 function openPers(n,kind,entry){
-  const isNew=!entry,L=kind==='incomes'?(entry?.name==='Løn'?'løn':'indtægt'):'lån';
-  sh.innerHTML=`<h3>${isNew?(kind==='incomes'?'Ny indtægt':'Nyt lån'):'Ret '+L}</h3>
-    <div class="field"><label for="pName">Navn</label><input id="pName" value="${esc(entry?.name||(kind==='incomes'&&!incomesOf(n).length?'Løn':''))}" placeholder="${kind==='incomes'?'Fx Løn':'Fx Studielån'}"></div>
+  const isNew=!entry,L=kind==='incomes'?(entry?.name==='Løn'?'løn':'indtægt'):'fast udgift';
+  sh.innerHTML=`<h3>${isNew?(kind==='incomes'?'Ny indtægt':'Ny fast udgift'):'Ret '+L}</h3>
+    ${kind==='loans'?'<p class="label" style="margin:-8px 0 14px"><i class="ti ti-lock"></i> Kun du kan se den. Den tæller med i Min økonomi og din lagkage under År, men ikke i Tjekliste eller Overblik.</p>':''}
+    <div class="field"><label for="pName">Navn</label><input id="pName" value="${esc(entry?.name||(kind==='incomes'&&!incomesOf(n).length?'Løn':''))}" placeholder="${kind==='incomes'?'Fx Løn':'Fx Mobilabonnement'}"></div>
     <div class="field"><label for="pAmt">Beløb pr. måned${kind==='incomes'?' (efter skat)':''}</label><input id="pAmt" type="number" inputmode="decimal" step="0.01" value="${entry?+entry.amount:''}" placeholder="0"></div>
     <p class="label err" id="pErr">Skriv navn og beløb</p>
     <div class="btns">${isNew?'':'<button class="btn del" id="pDel" aria-label="Slet"><i class="ti ti-trash"></i></button>'}<button class="btn sec" id="pCancel">Annuller</button><button class="btn pri" id="pSave">Gem</button></div>`;
