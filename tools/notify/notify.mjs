@@ -9,11 +9,11 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 
-const START = { y: 2026, m: 8 }, TRIAL_END = { y: 2026, m: 10 };
+let START = { y: 2026, m: 8 }, TRIAL_END = { y: 2026, m: 10 };
 const SHARED = new Set(['bolig', 'forbrug']);
 const idx = (Y, m) => Y * 12 + m;
 const active = (Y, m) => idx(Y, m) >= idx(START.y, START.m);
-const isTrial = (Y, m) => active(Y, m) && idx(Y, m) <= idx(TRIAL_END.y, TRIAL_END.m);
+const isTrial = (Y, m) => !!TRIAL_END && active(Y, m) && idx(Y, m) <= idx(TRIAL_END.y, TRIAL_END.m);
 const mKey = (Y, m) => `${Y}-${m + 1}`;
 const M3 = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const kr = v => new Intl.NumberFormat('da-DK', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(v) + ' kr.';
@@ -49,66 +49,83 @@ const tomorrow = new Date(ty, tm - 1, td + 1);
 initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = getFirestore(), fcm = getMessaging();
 
-const [itemsSnap, tokensSnap] = await Promise.all([db.collection('items').get(), db.collection('tokens').get()]);
-const tokens = tokensSnap.docs.map(d => ({ token: d.id, who: d.data().who }));
-console.log(`${tokens.length} telefon(er) forbundet`);
 
-const msgs = { Emilie: [], Leon: [] };
+// Husstande: samme opsætning som HH i index.html. Plads 'emilie' = første navn, plads 'leon' = andet navn.
+const HOUSEHOLDS = [
+  { base: '', names: ['Emilie', 'Leon'], start: { y: 2026, m: 8 }, trial: { y: 2026, m: 10 } },
+  { base: 'households/rl/', names: ['Rikke', 'Lasse'], start: { y: 2027, m: 0 }, trial: null }
+];
 const todayKey = `${ty}-${String(tm).padStart(2, '0')}-${String(td).padStart(2, '0')}`;
-const metaRef = db.collection('meta').doc('notify');
-if (process.env.TEST !== '1' && (await metaRef.get()).data()?.lastDate === todayKey) {
-  console.log(`Påmindelser for ${todayKey} er allerede sendt`);
-  process.exit(0);
-}
-if (process.env.TEST === '1') {
-  for (const p in msgs) msgs[p].push({ test: true });
-} else {
-  const Y = tomorrow.getFullYear(), m = tomorrow.getMonth();
-  if (active(Y, m) && !isTrial(Y, m)) {
-    const checks = (await db.collection('checks').doc(mKey(Y, m)).get()).data()?.v || {};
-    for (const d of itemsSnap.docs) {
-      const x = { id: d.id, ...d.data() };
-      if (!x.day) continue;
-      const amt = val(x, Y, m);
-      if (!(amt > 0) || +drawDate(x, Y, m) !== +tomorrow) continue;
-      const c = checks[x.id];
-      if (SHARED.has(x.g)) {
-        // Fælles: hver får besked, indtil deres egen halvdel er betalt (paid: both/emilie/leon; mangler = both)
-        const paid = c ? (c.paid || 'both') : null;
-        const line = `${x.name} · din halvdel ${kr(amt / 2)} (fælles)`;
-        if (paid !== 'both' && paid !== 'emilie') msgs.Emilie.push(line);
-        if (paid !== 'both' && paid !== 'leon') msgs.Leon.push(line);
-      } else if (!c) {
-        const line = `${x.name} · ${kr(amt)}`;
-        if (x.g === 'emilie') msgs.Emilie.push(line);
-        if (x.g === 'leon') msgs.Leon.push(line);
+const dateTxt = `${tomorrow.getDate()}. ${M3[tomorrow.getMonth()]}`;
+console.log(`I morgen er ${dateTxt}.`);
+
+async function runHH({ base, names: [NA, NB], start, trial }) {
+  START = start; TRIAL_END = trial;
+  const col = c => db.collection(base + c);
+  const metaRef = col('meta').doc('notify');
+  if (process.env.TEST !== '1' && (await metaRef.get()).data()?.lastDate === todayKey) {
+    console.log(`[${NA} og ${NB}] Påmindelser for ${todayKey} er allerede sendt`);
+    return;
+  }
+  const [itemsSnap, tokensSnap] = await Promise.all([col('items').get(), col('tokens').get()]);
+  const tokens = tokensSnap.docs.map(d => ({ token: d.id, who: d.data().who }));
+  console.log(`[${NA} og ${NB}] ${tokens.length} telefon(er) forbundet`);
+
+  const msgs = { [NA]: [], [NB]: [] };
+  if (process.env.TEST === '1') {
+    for (const p in msgs) msgs[p].push({ test: true });
+  } else {
+    const Y = tomorrow.getFullYear(), m = tomorrow.getMonth();
+    if (active(Y, m) && !isTrial(Y, m)) {
+      const checks = (await col('checks').doc(mKey(Y, m)).get()).data()?.v || {};
+      for (const d of itemsSnap.docs) {
+        const x = { id: d.id, ...d.data() };
+        if (!x.day) continue;
+        const amt = val(x, Y, m);
+        if (!(amt > 0) || +drawDate(x, Y, m) !== +tomorrow) continue;
+        const c = checks[x.id];
+        if (SHARED.has(x.g)) {
+          // Fælles: hver får besked, indtil deres egen halvdel er betalt (paid: both/emilie/leon; mangler = both)
+          const paid = c ? (c.paid || 'both') : null;
+          const line = `${x.name} · din halvdel ${kr(amt / 2)} (fælles)`;
+          if (paid !== 'both' && paid !== 'emilie') msgs[NA].push(line);
+          if (paid !== 'both' && paid !== 'leon') msgs[NB].push(line);
+        } else if (!c) {
+          const line = `${x.name} · ${kr(amt)}`;
+          if (x.g === 'emilie') msgs[NA].push(line);
+          if (x.g === 'leon') msgs[NB].push(line);
+        }
       }
     }
   }
-}
 
-const dateTxt = `${tomorrow.getDate()}. ${M3[tomorrow.getMonth()]}`;
-const sends = [];
-for (const [who, lines] of Object.entries(msgs)) {
-  if (!lines.length) continue;
-  const data = lines[0].test
-    ? { title: 'Fællesbudget', body: 'Testnotifikation: notifikationer virker på denne telefon.', url: './#check', tag: 'test' }
-    : { title: lines.length === 1 ? 'Husk at betale i morgen' : `Husk at betale ${lines.length} poster i morgen`,
-        body: lines.join('\n') + `\nTrækkes ${dateTxt}. Kryds af i tjeklisten, når det er betalt.`, url: './#check', tag: 'paamindelse-' + dateTxt };
-  for (const t of tokens.filter(t => t.who === who)) sends.push({ who, t, data });
-}
-console.log(`I morgen er ${dateTxt}. Sender ${sends.length} notifikation(er).`);
+  const sends = [];
+  for (const [who, lines] of Object.entries(msgs)) {
+    if (!lines.length) continue;
+    const data = lines[0].test
+      ? { title: 'Fællesbudget', body: 'Testnotifikation: notifikationer virker på denne telefon.', url: './#check', tag: 'test' }
+      : { title: lines.length === 1 ? 'Husk at betale i morgen' : `Husk at betale ${lines.length} poster i morgen`,
+          body: lines.join('\n') + `\nTrækkes ${dateTxt}. Kryds af i tjeklisten, når det er betalt.`, url: './#check', tag: 'paamindelse-' + dateTxt };
+    for (const t of tokens.filter(t => t.who === who)) sends.push({ who, t, data });
+  }
+  console.log(`[${NA} og ${NB}] Sender ${sends.length} notifikation(er).`);
 
-for (const { who, t, data } of sends) {
-  try {
-    await fcm.send({ token: t.token, data, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
-    console.log(`Sendt til ${who}`);
-  } catch (e) {
-    console.warn(`Fejl for ${who}: ${e.code || e.message}`);
-    if (['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(e.code)) {
-      await db.collection('tokens').doc(t.token).delete();
-      console.log('Fjernede en telefon, der ikke længere er forbundet');
+  for (const { who, t, data } of sends) {
+    try {
+      await fcm.send({ token: t.token, data, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
+      console.log(`Sendt til ${who}`);
+    } catch (e) {
+      console.warn(`Fejl for ${who}: ${e.code || e.message}`);
+      if (['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(e.code)) {
+        await col('tokens').doc(t.token).delete();
+        console.log('Fjernede en telefon, der ikke længere er forbundet');
+      }
     }
   }
+  if (process.env.TEST !== '1') await metaRef.set({ lastDate: todayKey, at: Date.now(), sent: sends.length });
 }
-if (process.env.TEST !== '1') await metaRef.set({ lastDate: todayKey, at: Date.now(), sent: sends.length });
+
+// Én husstand der fejler må ikke stoppe de andre
+for (const h of HOUSEHOLDS) {
+  try { await runHH(h); } catch (e) { console.error(`Fejl for ${h.names.join(' og ')}: ${e.message}`); process.exitCode = 1; }
+}

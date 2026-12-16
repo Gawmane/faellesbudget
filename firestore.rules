@@ -1,16 +1,37 @@
 rules_version = '2';
 
-// Kun Emilie og Leon kan læse og skrive i budgettet.
-// Samme liste står i USERS i index.html.
+// To adskilte budgetter i samme database:
+//  - Emilie og Leon: samlingerne i roden (items, checks, ...).
+//  - Rikke og Lasse: alt under households/rl/. Emilie er admin og kan se det.
+// "Min økonomi" (households/rl/pers/) er privat: kun personen selv og Emilie.
+// Samme e-mails står i HOUSEHOLDS i index.html.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['emilie.asferg@hotmail.dk', 'leonbnnb9940@gmail.com'];
+    function email() {
+      return request.auth != null && request.auth.token.email_verified == true
+        ? request.auth.token.email.lower() : '';
     }
-    match /{document=**} {
-      allow read, write: if isOwner();
+    function isEL()     { return email() in ['emilie.asferg@hotmail.dk', 'leonbnnb9940@gmail.com']; }
+    function isAdmin()  { return email() == 'emilie.asferg@hotmail.dk'; }
+    function isRikke()  { return email() == 'rikke.christensen27@gmail.com'; }
+    function isLasse()  { return email() == 'lasse2901@gmail.com'; }
+    function isRL()     { return isRikke() || isLasse() || isAdmin(); }
+
+    // Emilie og Leons budget (alt i roden undtagen households)
+    match /{col}/{docId} {
+      allow read, write: if isEL() && col != 'households';
+    }
+
+    // Rikke og Lasses fælles budget (ikke "Min økonomi")
+    match /households/rl/{col}/{docId} {
+      allow read, write: if isRL() && col != 'pers';
+    }
+
+    // Min økonomi: dokument-id starter med personens navn, fx rikke_loen
+    match /households/rl/pers/{docId} {
+      allow read, write: if isAdmin()
+        || (isRikke() && docId.matches('^rikke_.*'))
+        || (isLasse() && docId.matches('^lasse_.*'));
     }
   }
 }

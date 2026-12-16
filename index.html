@@ -167,6 +167,7 @@ input,select{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.show{opacity:1}
 .hero .who.armed{background:#b3402f}
+.hero .hhswitch{float:none;display:inline-flex;align-items:center;gap:6px;margin-top:10px}
 body.locked nav.bottom,body.locked .app{display:none}
 .gate{position:fixed;inset:0;background:var(--accent);color:#fff;display:none;align-items:center;justify-content:center;z-index:30;padding:24px}
 .gate-in{text-align:center;max-width:340px}
@@ -199,8 +200,22 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signO
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, getDoc, setDoc, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { firebaseConfig, vapidKey } from './firebase-config.js';
 
-/* Kun disse to Google-konti har adgang (samme liste står i firestore.rules) */
-const USERS={'emilie.asferg@hotmail.dk':'Emilie','leonbnnb9940@gmail.com':'Leon'};
+/* ---------- husstande ----------
+   To adskilte budgetter i samme app. Hver husstand har to personer på faste "pladser":
+   plads 'emilie' (pink) og plads 'leon' (blå). Hos Rikke og Lasse står Rikke på pink plads og Lasse på blå.
+   Data: Emilie og Leon i roden af databasen, Rikke og Lasse under households/rl/ (se firestore.rules). */
+const HH={
+  el:{id:'el',base:'',title:'Fælleskontoen',names:['Emilie','Leon'],start:{y:2026,m:8},trial:{y:2026,m:10},log:true,shared:'Bolig'},
+  rl:{id:'rl',base:'households/rl/',title:'Fælleskontoen',names:['Rikke','Lasse'],start:{y:2027,m:0},trial:null,log:false,mine:true,shared:'Fælles'}
+};
+/* Hvem må logge ind, og hvilket budget de ser. Admin kan skifte til de andre husstande. */
+const USERS={
+  'emilie.asferg@hotmail.dk':{name:'Emilie',hh:'el',admin:true},
+  'leonbnnb9940@gmail.com':{name:'Leon',hh:'el'},
+  'rikke.christensen27@gmail.com':{name:'Rikke',hh:'rl'},
+  'lasse2901@gmail.com':{name:'Lasse',hh:'rl'}
+};
+let H=HH.el,NA='Emilie',NB='Leon';
 
 const fbApp=initializeApp(firebaseConfig);
 const auth=getAuth(fbApp);
@@ -213,13 +228,14 @@ const only=(map,fill=0)=>{const a=all(fill);for(const k in map)a[k]=map[k];retur
 
 /* Budgettet startede 15. september 2026. September-november 2026 var en prøveperiode:
    udgifterne er rigtige, men overførslerne fulgte ikke budgettet. Det rigtige budget gælder fra december 2026. */
-const START={y:2026,m:8};
-const TRIAL_END={y:2026,m:10};
+/* Start og prøveperiode afhænger af husstanden (sættes i setHH) */
+let START={y:2026,m:8};
+let TRIAL_END={y:2026,m:10};
 const idx=(Y,m)=>Y*12+m;
-const START_IDX=idx(START.y,START.m);
+let START_IDX=idx(START.y,START.m);
 const NOW=new Date(),CUR_Y=NOW.getFullYear(),CUR_M=NOW.getMonth(),CUR_IDX=idx(CUR_Y,CUR_M);
 const active=(Y,m)=>idx(Y,m)>=START_IDX;
-const isTrial=(Y,m)=>active(Y,m)&&idx(Y,m)<=idx(TRIAL_END.y,TRIAL_END.m);
+const isTrial=(Y,m)=>!!TRIAL_END&&active(Y,m)&&idx(Y,m)<=idx(TRIAL_END.y,TRIAL_END.m);
 const TRIAL_PILL='<span class="pill" style="background:var(--line);color:var(--muted)" title="Udgifterne er rigtige, men overførslerne fulgte ikke budgettet">Prøveperiode · ca. tal</span>';
 /* En måned regnes som overført, når overførselsdagen (sidste bankdag måneden før) er nået */
 const realized=(Y,m)=>active(Y,m)&&idx(Y,m)<=realMax();
@@ -259,12 +275,39 @@ const SEED_EXTRAS=[
   {name:'Syn af brændeovn',icon:'ti-flame',amount:2473.75,y:2026,m:9},
   {name:'Træpiller',icon:'ti-wood',amount:7000,y:2026,m:9}
 ];
+/* Rikke og Lasse: gættede beløb og trækdage fra start. De retter selv til. Rikke = plads 'emilie', Lasse = plads 'leon'. */
+const SEED_RL=[
+  {g:'emilie',name:'Fagforening og a-kasse',icon:'ti-briefcase',a:all(550),day:1},
+  {g:'emilie',name:'Bilforsikring',icon:'ti-car',a:all(450),day:10},
+  {g:'emilie',name:'Ulykkesforsikring',icon:'ti-shield',a:all(90),day:1},
+  {g:'emilie',name:'Mobilabonnement',icon:'ti-device-mobile',a:all(149),day:5},
+  {g:'leon',name:'Fagforening og a-kasse',icon:'ti-briefcase',a:all(550),day:1},
+  {g:'leon',name:'Bilforsikring',icon:'ti-car',a:all(500),day:10},
+  {g:'leon',name:'Ulykkesforsikring',icon:'ti-shield',a:all(90),day:1},
+  {g:'leon',name:'Mobilabonnement',icon:'ti-device-mobile',a:all(149),day:5},
+  {g:'bolig',name:'Husleje',icon:'ti-home',a:all(9500),day:1},
+  {g:'bolig',name:'Indboforsikring',icon:'ti-sofa',a:all(150),day:10},
+  {g:'bolig',name:'Internet',icon:'ti-wifi',a:all(299),day:5},
+  {g:'bolig',name:'El, vand og varme',icon:'ti-bolt',a:all(1200),day:15},
+  {g:'bolig',name:'Madpenge',icon:'ti-shopping-cart',a:all(5000),day:1},
+  {g:'bolig',name:'Streamingtjenester',icon:'ti-device-tv',a:all(300),day:5}
+];
+/* Skift husstand: navne, start, prøveperiode og gruppenavne */
+function setHH(id){
+  H=HH[id];[NA,NB]=H.names;
+  START=H.start;TRIAL_END=H.trial;START_IDX=idx(START.y,START.m);
+  GROUPS.emilie.name=NA;GROUPS.emilie.initial=NA[0];
+  GROUPS.leon.name=NB;GROUPS.leon.initial=NB[0];
+  GROUPS.bolig.name=H.shared;
+  if(typeof CATS!=='undefined'){CATS[0][1]=NA+' og '+NB+'s egne';CATS[1][1]=H.shared;}
+  sel=Math.max(START_IDX,Math.min(CUR_IDX+1,MAX_IDX));
+}
 
 function fresh(){
   return{
     me:'',
-    items:SEED.map((x,i)=>({id:'i'+i,g:x.g,name:x.name,icon:x.icon,v:!!x.v,years:{[START.y]:[...x.a]},cover:x.v?{[START.y]:[...x.cov]}:undefined,by:null,at:null})),
-    extras:SEED_EXTRAS.map((e,i)=>({id:'e'+i,...e,by:null,at:null})),
+    items:(H.id==='rl'?SEED_RL:SEED).map((x,i)=>({id:'i'+i,g:x.g,name:x.name,icon:x.icon,v:!!x.v,years:{[START.y]:[...x.a]},cover:x.v?{[START.y]:[...x.cov]}:undefined,day:x.day,by:null,at:null})),
+    extras:H.id==='rl'?[]:SEED_EXTRAS.map((e,i)=>({id:'e'+i,...e,by:null,at:null})),
     log:[],
     checks:{},   /* {"2026-10": {rowKey: {by, at}}} */
     notes:[]     /* [{id, month:"2026-10", row:rowKey|null, text, by, at}] */
@@ -291,9 +334,9 @@ function save(){
   const batch=writeBatch(db);let n=0;
   for(const c in COLS){
     const cur=new Map(COLS[c].get().map(o=>[o.id,JSON.stringify(docData(c,o))]));
-    for(const [id,js] of cur)if(synced[c].get(id)!==js){batch.set(doc(db,c,id),JSON.parse(js));synced[c].set(id,js);n++;}
+    for(const [id,js] of cur)if(synced[c].get(id)!==js){batch.set(doc(db,H.base+c,id),JSON.parse(js));synced[c].set(id,js);n++;}
     if(c==='log')continue; /* loggen trimmes lokalt, men slettes ikke i databasen */
-    for(const id of [...synced[c].keys()])if(!cur.has(id)){batch.delete(doc(db,c,id));synced[c].delete(id);n++;}
+    for(const id of [...synced[c].keys()])if(!cur.has(id)){batch.delete(doc(db,H.base+c,id));synced[c].delete(id);n++;}
   }
   if(n)saving=batch.commit().catch(e=>{console.error(e);toast('Kunne ikke gemme. Tjek forbindelsen.');});
 }
@@ -316,20 +359,21 @@ function applySnap(c,snap){
 let booted=false,unsubs=[];
 async function startSync(){
   /* Første gang: læg startdata (fra Excel) i databasen */
-  const meta=await getDoc(doc(db,'meta','app'));
+  const meta=await getDoc(doc(db,H.base+'meta','app'));
   if(!meta.exists()){
     const f=fresh(),batch=writeBatch(db);
-    f.items.forEach(x=>{const {id,...r}=x;batch.set(doc(db,'items',id),strip(r));});
-    f.extras.forEach(x=>{const {id,...r}=x;batch.set(doc(db,'extras',id),strip(r));});
-    batch.set(doc(db,'meta','app'),{seededAt:Date.now(),seededBy:state.me});
+    f.items.forEach(x=>{const {id,...r}=x;batch.set(doc(db,H.base+'items',id),strip(r));});
+    f.extras.forEach(x=>{const {id,...r}=x;batch.set(doc(db,H.base+'extras',id),strip(r));});
+    batch.set(doc(db,H.base+'meta','app'),{seededAt:Date.now(),seededBy:state.me});
     await batch.commit();
   }
   const ready=new Set();
   const done=c=>{ready.add(c);if(ready.size===6&&!booted){booted=true;showApp();}else if(booted)renderKeep();};
   for(const c of ['items','extras','notes','checks','adjust']){
-    unsubs.push(onSnapshot(collection(db,c),{includeMetadataChanges:false},s=>{applySnap(c,s);done(c);},err));
+    unsubs.push(onSnapshot(collection(db,H.base+c),{includeMetadataChanges:false},s=>{applySnap(c,s);done(c);},err));
   }
-  unsubs.push(onSnapshot(query(collection(db,'log'),orderBy('at','desc'),limit(300)),s=>{applySnap('log',s);done('log');},err));
+  listenPers();
+  unsubs.push(onSnapshot(query(collection(db,H.base+'log'),orderBy('at','desc'),limit(300)),s=>{applySnap('log',s);done('log');},err));
 }
 function err(e){console.error(e);gate(`<i class="ti ti-alert-triangle" style="font-size:40px"></i><h2>Ingen adgang til data</h2><p>${esc(e.code||e.message)}</p><button class="gbtn" data-logout>Log ud</button>`);}
 function renderKeep(){if(document.getElementById('sheetBg').classList.contains('open'))return;const y=window.scrollY;render(true);window.scrollTo(0,y);}
@@ -349,16 +393,28 @@ async function login(){
   }
 }
 function logout(){signOut(auth);}
-const loginScreen=()=>gate(`<div class="glogo"><i class="ti ti-wallet"></i></div><h1>Fællesbudget</h1><p>Emilie og Leons fælleskonto</p><button class="gbtn" data-login><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Log ind med Google</button>`);
+const loginScreen=()=>gate(`<div class="glogo"><i class="ti ti-wallet"></i></div><h1>Fællesbudget</h1><p>Log ind med din Google-konto</p><button class="gbtn" data-login><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Log ind med Google</button>`);
+let ME=null; /* {name, hh, admin} for den indloggede */
+async function openHH(id){
+  unsubs.forEach(u=>u());unsubs=[];booted=false;
+  for(const c in synced)synced[c].clear();
+  state={me:ME.name,items:[],extras:[],log:[],checks:{},notes:[],adjust:[],pers:{}};
+  setHH(id);
+  if(ME.admin){try{localStorage.setItem('hh',id);}catch{}}
+  gate(`<div class="glogo"><i class="ti ti-wallet"></i></div><p>Henter ${esc(NA)} og ${esc(NB)}s budget…</p>`);
+  if(location.hash&&location.hash!=='#home')history.replaceState(null,'',location.pathname);
+  try{await startSync();}catch(e){err(e);}
+}
 onAuthStateChanged(auth,async user=>{
   unsubs.forEach(u=>u());unsubs=[];booted=false;
   for(const c in synced)synced[c].clear();
-  if(!user){state={me:'',items:[],extras:[],log:[],checks:{},notes:[],adjust:[]};loginScreen();return;}
+  if(!user){ME=null;state={me:'',items:[],extras:[],log:[],checks:{},notes:[],adjust:[],pers:{}};loginScreen();return;}
   const who=USERS[(user.email||'').toLowerCase()];
-  if(!who){gate(`<i class="ti ti-lock" style="font-size:40px"></i><h2>Ingen adgang</h2><p>${esc(user.email)} har ikke adgang til dette budget.<br>Log ind med Emilies eller Leons Google-konto.</p><button class="gbtn" data-logout>Log ud og prøv en anden konto</button>`);return;}
-  state.me=who;
-  gate(`<div class="glogo"><i class="ti ti-wallet"></i></div><p>Henter budgettet…</p>`);
-  try{await startSync();}catch(e){err(e);}
+  if(!who){gate(`<i class="ti ti-lock" style="font-size:40px"></i><h2>Ingen adgang</h2><p>${esc(user.email)} har ikke adgang til et budget her.</p><button class="gbtn" data-logout>Log ud og prøv en anden konto</button>`);return;}
+  ME=who;
+  let id=who.hh;
+  if(who.admin){try{const s=localStorage.getItem('hh');if(HH[s])id=s;}catch{}}
+  await openHH(id);
 });
 
 /* ---------- backup ---------- */
@@ -459,11 +515,13 @@ function render(keep){
   const v=document.getElementById('view');
   const tab={home:'home',p:'home',items:'items',check:'check',year:'year',log:'log'}[r[0]]||'home';
   document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===tab));
+  const lb=document.querySelector('nav [data-go="log"]');
+  if(lb)lb.innerHTML=H.mine?'<i class="ti ti-user-dollar"></i>Min økonomi':'<i class="ti ti-history"></i>Ændringer';
   if(r[0]==='p')v.innerHTML=r[1]==='ekstra'?extraView():group(r[1]);
   else if(r[0]==='check')v.innerHTML=checkView();
   else if(r[0]==='items')v.innerHTML=allItems();
   else if(r[0]==='year')v.innerHTML=yearPage();
-  else if(r[0]==='log')v.innerHTML=logView();
+  else if(r[0]==='log')v.innerHTML=H.mine?mineView():logView();
   else v.innerHTML=home();
   /* Forsiden: banneret ligger i den blå top under overskriften. Andre sider: øverst med luft. */
   const hero=v.querySelector('header.hero');
@@ -491,7 +549,7 @@ function drawDate(x,Y,m){
 }
 function reminders(){
   const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ci=idx(today.getFullYear(),today.getMonth());
-  const me=state.me==='Leon'?'leon':'emilie',out=[];
+  const me=state.me===NB?'leon':'emilie',out=[];
   for(let i=ci;i<=Math.min(ci+1,MAX_IDX);i++){
     const {Y,m}=fromIdx(i);if(!active(Y,m)||isTrial(Y,m))continue;
     const ch=state.checks[mKey(Y,m)]||{};
@@ -534,7 +592,7 @@ function home(){
   const exYear=state.extras.filter(x=>x.y===Y).reduce((s,x)=>s+(+x.amount||0),0);
   return `
   <header class="hero"><button class="who" data-logout title="Log ud">${esc(state.me)} · Log ud <i class="ti ti-logout"></i></button>
-    <small>Hej ${esc(state.me)}</small><h1>Fælleskontoen</h1></header>
+    <small>Hej ${esc(state.me)}${H.id!==ME?.hh?` · du ser ${esc(NA)} og ${esc(NB)}s budget`:""}</small><h1>${H.title}</h1>${ME?.admin?`<button class="who hhswitch" data-hh="${H.id==='el'?'rl':'el'}"><i class="ti ti-arrows-exchange"></i> ${H.id==='el'?'Se Rikke og Lasse':'Tilbage til eget budget'}</button>`:""}</header>
   <div class="card overlap">
     <div class="row" style="align-items:flex-start">
       <div><p class="label">Indbetaling til ${mName(Y,m)}</p><p class="big">${kr(t)}</p>${hasAdj?`<p class="label">Udgifter ${kr(total(Y,m))} · ${t<total(Y,m)?`−${kr(total(Y,m)-t)} omregning`:`+${kr(t-total(Y,m))} omregning`}</p>`:''}</div>
@@ -555,8 +613,8 @@ function home(){
     <div class="row"><p class="label">Fordeling</p>${monthNav()}</div>
     <div class="split"><div style="width:${t?e/t*100:50}%;background:var(--emilie)"></div><div style="flex:1;background:var(--leon)"></div></div>
     <div class="row" style="font-size:14px">
-      <span><span class="dot" style="background:var(--emilie)"></span>Emilie ${kr(e)}</span>
-      <span><span class="dot" style="background:var(--leon)"></span>Leon ${kr(l)}</span>
+      <span><span class="dot" style="background:var(--emilie)"></span>${NA} ${kr(e)}</span>
+      <span><span class="dot" style="background:var(--leon)"></span>${NB} ${kr(l)}</span>
     </div>
   </div>
   <div class="grid">
@@ -568,7 +626,7 @@ function home(){
     </div>`}).join('')}
     <div class="card tile wide" data-open="bolig">
       <i class="ti ti-home"></i>
-      <div style="flex:1"><h3 style="margin:0">Bolig</h3><p class="label">${items('bolig').length} poster · deles i 2</p></div>
+      <div style="flex:1"><h3 style="margin:0">${H.shared}</h3><p class="label">${items('bolig').length} poster · deles i 2</p></div>
       <div class="amt" style="margin:0">${kr(sumG('bolig',Y,m))}</div>
     </div>
     <div class="card tile wide" data-open="forbrug">
@@ -613,15 +671,15 @@ function group(g){
   let summary;
   if(G.variable){
     summary=`<p class="label">Forbrug der overføres i ${mName(Y,m)}</p><p class="big">${kr(sumG(g,Y,m))}</p>
-       <div class="chips"><span class="chip">Emilie ${kr(sumG(g,Y,m)/2)}</span><span class="chip">Leon ${kr(sumG(g,Y,m)/2)}</span></div>
+       <div class="chips"><span class="chip">${NA} ${kr(sumG(g,Y,m)/2)}</span><span class="chip">${NB} ${kr(sumG(g,Y,m)/2)}</span></div>
        <p class="label" style="margin-top:12px">Tast regningen ind inden overførslen ${transferDay(Y,m)}. Indtil da tæller den med 0 kr.</p>`;
   }else if(G.shared){
-    summary=`<p class="label">Bolig i ${mName(Y,m)}</p><p class="big">${kr(sumG('bolig',Y,m))}</p>
-       <div class="chips"><span class="chip">Emilie ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">Leon ${kr(sumG('bolig',Y,m)/2)}</span></div>`;
+    summary=`<p class="label">${H.shared} i ${mName(Y,m)}</p><p class="big">${kr(sumG('bolig',Y,m))}</p>
+       <div class="chips"><span class="chip">${NA} ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">${NB} ${kr(sumG('bolig',Y,m)/2)}</span></div>`;
   }else{
     const rm=monthsOf(Y,realized);
     summary=`<p class="label">${G.name} indsætter i ${mName(Y,m)}</p><p class="big">${kr(pays(g,Y,m))}</p>
-       <div class="chips"><span class="chip">Egne ${kr(sumG(g,Y,m))}</span><span class="chip">½ bolig ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">½ forbrug ${kr(sumG('forbrug',Y,m)/2)}</span>${exSum(Y,m)?`<span class="chip">½ uforudset ${kr(exSum(Y,m)/2)}</span>`:''}</div>
+       <div class="chips"><span class="chip">Egne ${kr(sumG(g,Y,m))}</span><span class="chip">½ ${H.shared.toLowerCase()} ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">½ forbrug ${kr(sumG('forbrug',Y,m)/2)}</span>${exSum(Y,m)?`<span class="chip">½ uforudset ${kr(exSum(Y,m)/2)}</span>`:''}</div>
        <p class="label" style="margin-top:12px">${kr(sumOver(Y,rm,(y,i)=>pays(g,y,i)))} indsat i ${Y} indtil nu</p>`;
   }
   return `
@@ -663,7 +721,7 @@ function extraView(){
   <div class="card">
     <div class="row"><p class="label">Overføres i ${mName(Y,m)}</p>${monthNav()}</div>
     <p class="big">${kr(exSum(Y,m))}</p>
-    <div class="chips"><span class="chip">Emilie ${kr(exSum(Y,m)/2)}</span><span class="chip">Leon ${kr(exSum(Y,m)/2)}</span></div>
+    <div class="chips"><span class="chip">${NA} ${kr(exSum(Y,m)/2)}</span><span class="chip">${NB} ${kr(exSum(Y,m)/2)}</span></div>
     <p class="label" style="margin-top:12px">${kr(yearSum)} i alt i ${Y}. Alt herinde deles i 2 og lægges oveni månedens overførsel.</p>
   </div>
   <div class="card list">
@@ -750,7 +808,7 @@ function allItems(){
     <p class="label" style="margin-bottom:6px">${MONTHS[ms[0]??0]} – december ${Y}${Y===START.y?' (siden budgettet startede)':''}</p>
     ${Object.keys(GROUPS).map(g=>`<div class="item" style="cursor:default"><i class="ti ${GROUPS[g].icon||'ti-user'} ic"></i><div class="nm">${GROUPS[g].name}<div class="sub">${g==='forbrug'?'Indtastede regninger':(GROUPS[g].shared?'Deles i 2':'Egne poster')}</div></div><div class="v">${kr(yearG(g))}${GROUPS[g].shared?halfSub(yearG(g)):''}</div></div>`).join('')}
     <div class="item" style="cursor:default"><i class="ti ti-tool ic"></i><div class="nm">Uforudsete<div class="sub">Deles i 2</div></div><div class="v">${kr(exYear)}${halfSub(exYear)}</div></div>
-    <div class="item" style="cursor:default"><i class="ti ti-sum ic"></i><div class="nm"><b>I alt</b><div class="sub">Emilie ${kr(sumOver(Y,ms,(y,i)=>pays('emilie',y,i)))} · Leon ${kr(sumOver(Y,ms,(y,i)=>pays('leon',y,i)))}</div></div><div class="v">${kr(sumOver(Y,ms,total))}</div></div>
+    <div class="item" style="cursor:default"><i class="ti ti-sum ic"></i><div class="nm"><b>I alt</b><div class="sub">${NA} ${kr(sumOver(Y,ms,(y,i)=>pays('emilie',y,i)))} · Leon ${kr(sumOver(Y,ms,(y,i)=>pays('leon',y,i)))}</div></div><div class="v">${kr(sumOver(Y,ms,total))}</div></div>
   </div>`;
 }
 
@@ -795,8 +853,8 @@ function yearPage(){
       <div><b>${top!=null?MONTHS[top]:'–'}</b><span>dyreste måned${top!=null?' · '+kr(total(Y,top)):''}</span></div>
       <div><b>${kr(c.forbrug)}</b><span>el, vand og skrald</span></div>
       <div><b>${kr(c.ekstra)}</b><span>uforudsete udgifter</span></div>
-      <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('emilie',y,m)))}</b><span>indsat af Emilie</span></div>
-      <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('leon',y,m)))}</b><span>indsat af Leon</span></div>
+      <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('emilie',y,m)))}</b><span>indsat af ${NA}</span></div>
+      <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('leon',y,m)))}</b><span>indsat af ${NB}</span></div>
     </div>
   </div>
   <div class="card">
@@ -809,7 +867,7 @@ function yearPage(){
     <p class="label" style="margin-bottom:6px">Måned for måned</p>
     ${MONTHS.map((n,m)=>active(Y,m)?`<div class="item" data-pick="${idx(Y,m)}">
       <i class="ti ti-calendar ic"></i>
-      <div class="nm">${n}<div class="sub">Emilie ${kr(pays('emilie',Y,m))} · Leon ${kr(pays('leon',Y,m))}${missing(Y,m).length?'<br><span style="color:var(--warn)">Forbrug mangler</span>':''}${!realized(Y,m)?'<br>Forventet':''}${isTrial(Y,m)?'<br>Prøveperiode · overførslerne fulgte ikke budgettet':''}</div></div>
+      <div class="nm">${n}<div class="sub">${NA} ${kr(pays('emilie',Y,m))} · ${NB} ${kr(pays('leon',Y,m))}${missing(Y,m).length?'<br><span style="color:var(--warn)">Forbrug mangler</span>':''}${!realized(Y,m)?'<br>Forventet':''}${isTrial(Y,m)?'<br>Prøveperiode · overførslerne fulgte ikke budgettet':''}</div></div>
       <div class="v">${kr(total(Y,m))}</div></div>`
       :`<div class="item dim"><i class="ti ti-calendar-off ic"></i><div class="nm">${n}<div class="sub">Før budgettets start</div></div></div>`).join('')}
   </div>`;
@@ -817,7 +875,7 @@ function yearPage(){
 
 /* ---------- tjekliste ---------- */
 const mKey=(Y,m)=>`${Y}-${m+1}`;
-const pCls=who=>who==='Leon'?'l':'e';
+const pCls=who=>who===NB?'l':'e';
 const shortDate=ts=>{const d=new Date(ts);return d.getDate()+'. '+M3[d.getMonth()];};
 function rowsFor(Y,m){
   const secs=[];
@@ -866,7 +924,7 @@ function checkView(){
       <div style="flex:1;min-width:0">
         <div class="row"><b>Overfør ${G.name}</b>${r>0.005?`<span class="xamt">${kr2(r)}</span>`:`<span class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</span>`}</div>
         ${r>0.005&&paid>0?`<div class="sub" style="text-align:right;margin-top:0">mangler</div>`:''}
-        <div class="sub">${[['Egne',sumG(p,Y,m)],['½ bolig',bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
+        <div class="sub">${[['Egne',sumG(p,Y,m)],['½ '+H.shared.toLowerCase(),bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
         <div class="xlines">
           ${c?line('Din andel',kr2(share))+line(c>0?'Omregning':'Omregning (mangler)',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
           ${line('Overfør i alt',kr2(xfer(p,Y,m)),true)}
@@ -874,7 +932,7 @@ function checkView(){
         </div>
       </div></div>`;};
   const adj=adjOf(Y,m);
-  const splitTxt={both:'deles 50/50',emilie:'kun Emilie',leon:'kun Leon'};
+  const splitTxt={both:'deles 50/50',emilie:'kun '+NA,leon:'kun '+NB};
   return `<div class="back"><h2>Tjekliste</h2></div>
   <div class="card xfercard">
     <div class="row"><p class="label">Overførsel til ${mName(Y,m)} · ${transferDay(Y,m)}</p>${monthNav()}</div>
@@ -898,8 +956,8 @@ function checkView(){
     <p class="big" style="font-size:24px">${kr(st.e+st.l)} <span class="label" style="font-size:15px;font-weight:400">af ${kr(st.tot)}</span></p>
     <div class="progress"><div style="width:${pct(st.e)}%;background:var(--emilie)"></div><div style="width:${pct(st.l)}%;background:var(--leon)"></div></div>
     <div class="row" style="font-size:13px;flex-wrap:wrap">
-      <span><span class="dot" style="background:var(--emilie)"></span>Emilie ${kr(st.e)}</span>
-      <span><span class="dot" style="background:var(--leon)"></span>Leon ${kr(st.l)}</span>
+      <span><span class="dot" style="background:var(--emilie)"></span>${NA} ${kr(st.e)}</span>
+      <span><span class="dot" style="background:var(--leon)"></span>${NB} ${kr(st.l)}</span>
       <span class="label">${st.done} af ${st.n} poster${st.half?` · ${st.half} halvt betalt`:''}</span>
     </div>
   </div>
@@ -910,8 +968,8 @@ function checkView(){
       if(r.pending)return `<div class="item" data-pendbill="${r.key}"><button class="chk" style="border-style:dashed" aria-label="Indtast regning for ${esc(r.name)}"><i class="ti ti-plus" style="color:var(--muted);font-size:15px"></i></button><div class="nm"><span>${esc(r.name)}</span><div class="sub">Afventer regning · tryk for at indtaste</div></div><span class="pill">Indtast</span></div>`;
       const sh2=isSharedG(s.g),pw=paidOf(c),part=sh2&&c&&pw!=='both';
       const chkCls=!c?'':part?'half '+(pw==='leon'?'l':'e'):sh2?'both':pCls(c.by);
-      const chkTxt=!c?'':part?(pw==='leon'?'L':'E'):sh2?'':(c.by==='Leon'?'L':'E');
-      const status=!c?'':part?`<span class="who-${pw==='leon'?'l':'e'}">${pw==='leon'?'Leon':'Emilie'} har betalt sin halvdel</span> · ${pw==='leon'?'Emilie':'Leon'} mangler`
+      const chkTxt=!c?'':part?(pw==='leon'?NB[0]:NA[0]):sh2?'':(c.by===NB?NB[0]:NA[0]);
+      const status=!c?'':part?`<span class="who-${pw==='leon'?'l':'e'}">${pw==='leon'?NB:NA} har betalt sin halvdel</span> · ${pw==='leon'?NA:NB} mangler`
         :sh2?`Begge har betalt · afkrydset af <span class="who-${pCls(c.by)}">${esc(c.by)}</span> ${shortDate(c.at)}`
         :`<span class="who-${pCls(c.by)}">Afkrydset af ${esc(c.by)}</span> · ${shortDate(c.at)}`;
       return `<div class="item ${c&&!part?'done':''}" data-row="${r.key}" data-rowname="${esc(r.name)}">
@@ -949,8 +1007,8 @@ function openPaidSheet(key,name){
     <p class="label" style="margin:-8px 0 14px">Fælles post · ${MONTHS[m]} ${Y} · ${half} hver</p>
     <p class="label" style="margin-bottom:8px">Hvem har betalt?</p>
     ${opt('both','ti-users','Begge har betalt','Hele beløbet er betalt')}
-    ${opt('emilie','ti-user','Kun Emilie',`Emilies halvdel på ${half}`)}
-    ${opt('leon','ti-user','Kun Leon',`Leons halvdel på ${half}`)}
+    ${opt('emilie','ti-user',`Kun ${NA}`,`${NA}s halvdel på ${half}`)}
+    ${opt('leon','ti-user',`Kun ${NB}`,`${NB}s halvdel på ${half}`)}
     ${c?opt('none','ti-x','Ingen har betalt','Fjern fluebenet'):''}
     <div class="btns"><button class="btn sec" id="pCancel">Luk</button></div>`;
   bg.classList.add('open');
@@ -959,7 +1017,7 @@ function openPaidSheet(key,name){
     const v=b.dataset.paid;state.checks[k]??={};
     if(v==='none'){delete state.checks[k][key];addLog(`Fjernede flueben ved ${name} (${mName(Y,m)})`);}
     else{state.checks[k][key]={by:state.me,at:Date.now(),paid:v};
-      addLog(`${name} (${mName(Y,m)}): ${v==='both'?'betalt af begge':v==='emilie'?'Emilie har betalt sin halvdel':'Leon har betalt sin halvdel'}`);}
+      addLog(`${name} (${mName(Y,m)}): ${v==='both'?'betalt af begge':v==='emilie'?NA+' har betalt sin halvdel':NB+' har betalt sin halvdel'}`);}
     save();closeSheet();const y=window.scrollY;render();window.scrollTo(0,y);
   });
 }
@@ -1004,8 +1062,8 @@ function openAdjust(a){
     <div class="field"><label for="aAmt">Beløb</label><input id="aAmt" type="number" inputmode="decimal" step="0.01" value="${a?+a.amount:''}" placeholder="Fx 1.500"></div>
     <div class="field"><label for="aSplit">Fordeling</label><select id="aSplit">
       <option value="both" ${!a||a.split==='both'?'selected':''}>Deles 50/50</option>
-      <option value="emilie" ${a?.split==='emilie'?'selected':''}>Kun Emilie</option>
-      <option value="leon" ${a?.split==='leon'?'selected':''}>Kun Leon</option></select></div>
+      <option value="emilie" ${a?.split==='emilie'?'selected':''}>Kun ${NA}</option>
+      <option value="leon" ${a?.split==='leon'?'selected':''}>Kun ${NB}</option></select></div>
     <p class="label err" id="aErr">Indtast et beløb</p>
     <div class="btns">${isNew?'':'<button class="btn del" id="aDel" aria-label="Slet"><i class="ti ti-trash"></i></button>'}
       <button class="btn sec" id="aCancel">Annuller</button><button class="btn pri" id="aSave">Gem</button></div>`;
@@ -1060,10 +1118,70 @@ async function enablePush(){
     if(!(await isSupported())){toast('Telefonen understøtter ikke notifikationer',2500);return;}
     const reg=await navigator.serviceWorker.ready;
     const token=await getToken(getMessaging(fbApp),{vapidKey,serviceWorkerRegistration:reg});
-    await setDoc(doc(db,'tokens',token),{who:state.me,at:Date.now(),device:navigator.userAgent.slice(0,120)});
+    await setDoc(doc(db,H.base+'tokens',token),{who:state.me,at:Date.now(),device:navigator.userAgent.slice(0,120)});
     try{localStorage.setItem('pushOn',state.me);}catch{}
     pushOn=true;addLog('Slog notifikationer til på en telefon');save();toast('Notifikationer er slået til');render(true);
   }catch(e){console.error(e);toast('Kunne ikke slå notifikationer til: '+(e.code||e.message),4000);}
+}
+
+/* ---------- Min økonomi (kun husstande med mine:true) ----------
+   Ét privat dokument pr. person: pers/<navn>_data = {income, loans:[{id,name,amount}], spend:{"2027-1":[{id,text,amount,at}]}}.
+   Reglerne lader kun personen selv og admin læse det. */
+let minePerson=null;
+const persKey=n=>n.toLowerCase()+'_data';
+function listenPers(){
+  if(!H.mine)return;
+  const names=ME.admin?[NA,NB]:[ME.name];
+  for(const n of names)unsubs.push(onSnapshot(doc(db,H.base+'pers',persKey(n)),s=>{state.pers[n]=s.exists()?s.data():{};if(booted)renderKeep();},e=>console.warn('pers',e)));
+}
+function savePers(n){return setDoc(doc(db,H.base+'pers',persKey(n)),strip(state.pers[n]||{})).catch(e=>{console.error(e);toast('Kunne ikke gemme. Tjek forbindelsen.');});}
+function mineView(){
+  const names=ME.admin?[NA,NB]:[ME.name];
+  if(!minePerson||!names.includes(minePerson))minePerson=names[0];
+  const n=minePerson,slot=n===NA?'emilie':'leon',Y=selY(),m=selM(),k=mKey(Y,m);
+  const P=state.pers[n]||{},income=+P.income||0,loans=P.loans||[],spend=(P.spend||{})[k]||[];
+  const tr=xfer(slot,Y,m),loanSum=loans.reduce((s,l)=>s+(+l.amount||0),0),spendSum=spend.reduce((s,x)=>s+(+x.amount||0),0);
+  const afterFixed=income-tr-loanSum,left=afterFixed-spendSum;
+  const neg=v=>v<0?'style="color:#b3402f"':'';
+  const xbtn=(attr,id)=>`<button ${attr}="${id}" aria-label="Slet" style="border:0;background:none;color:var(--muted);cursor:pointer;padding:4px"><i class="ti ti-x"></i></button>`;
+  return `<div class="back"><h2>Min økonomi</h2></div>
+  ${names.length>1?`<div class="card"><p class="label" style="margin-bottom:6px">Du er admin · vis</p><div class="chips">${names.map(x=>`<button class="chip" data-mineperson="${x}" style="border:0;cursor:pointer${x===n?';outline:2px solid var(--accent)':''}">${esc(x)}</button>`).join('')}</div></div>`:''}
+  <div class="card">
+    <div class="row"><p class="label">${esc(n)} · ${mName(Y,m)}</p>${monthNav()}</div>
+    <div class="xlines" style="font-size:14px">
+      <div class="xl"><span>Indkomst efter skat</span><span><input id="mIncome" type="number" inputmode="decimal" value="${income||''}" placeholder="0" style="width:110px;text-align:right"> kr.</span></div>
+      <div class="xl"><span>Overførsel til fælleskontoen</span><span>− ${kr2(tr)}</span></div>
+      ${loanSum?`<div class="xl"><span>Lån</span><span>− ${kr2(loanSum)}</span></div>`:''}
+      <div class="xl tot"><span>Tilbage efter det faste</span><span ${neg(afterFixed)}>${kr2(afterFixed)}</span></div>
+      ${spendSum?`<div class="xl"><span>Brugt i ${mName(Y,m)}</span><span>− ${kr2(spendSum)}</span></div>
+      <div class="xl tot"><span>Tilbage nu</span><span ${neg(left)}>${kr2(left)}</span></div>`:''}
+    </div>
+  </div>
+  <div class="card list">
+    <p class="label" style="margin-bottom:4px">Mine lån · hver måned</p>
+    ${loans.map(l=>`<div class="item" style="cursor:default"><i class="ti ti-building-bank ic"></i><div class="nm">${esc(l.name)}</div><div class="v">${kr2(+l.amount)}</div>${xbtn('data-delloan',l.id)}</div>`).join('')||'<p class="empty">Ingen lån tilføjet</p>'}
+    <div class="inline" style="margin-top:10px"><input id="lName" placeholder="Fx Studielån"><input id="lAmt" type="number" inputmode="decimal" placeholder="Kr./md" style="max-width:100px"><button data-addloan>Tilføj</button></div>
+  </div>
+  <div class="card list">
+    <p class="label" style="margin-bottom:4px">Brugt i ${mName(Y,m)}</p>
+    ${spend.map(x=>`<div class="item" style="cursor:default"><i class="ti ti-receipt ic"></i><div class="nm">${esc(x.text)}<div class="sub">${shortDate(x.at)}</div></div><div class="v">${kr2(+x.amount)}</div>${xbtn('data-delspend',x.id)}</div>`).join('')||'<p class="empty">Intet tilføjet endnu</p>'}
+    <div class="inline" style="margin-top:10px"><input id="sText" placeholder="Fx Tøj"><input id="sAmt" type="number" inputmode="decimal" placeholder="Kr." style="max-width:100px"><button data-addspend>Tilføj</button></div>
+  </div>
+  ${pushCard()}`;
+}
+function bindMine(){
+  const n=minePerson;if(!n)return;
+  const P=()=>(state.pers[n]??={});
+  const num=v=>parseFloat(String(v).replace(',','.'));
+  const k=mKey(selY(),selM());
+  $$('[data-mineperson]').forEach(b=>b.onclick=()=>{minePerson=b.dataset.mineperson;render(true);});
+  $$('#mIncome').forEach(i=>i.onchange=()=>{P().income=num(i.value)||0;savePers(n);render(true);toast('Indkomsten er gemt');});
+  $$('[data-addloan]').forEach(b=>b.onclick=()=>{const nm=document.getElementById('lName').value.trim(),a=num(document.getElementById('lAmt').value);
+    if(!nm||!(a>0)){toast('Skriv navn og beløb');return;}(P().loans??=[]).push({id:'l'+Date.now(),name:nm,amount:a});savePers(n);render(true);toast('Lånet er tilføjet');});
+  $$('[data-delloan]').forEach(b=>b.onclick=()=>armed(b,()=>{P().loans=(P().loans||[]).filter(l=>l.id!==b.dataset.delloan);savePers(n);render(true);}));
+  $$('[data-addspend]').forEach(b=>b.onclick=()=>{const t=document.getElementById('sText').value.trim(),a=num(document.getElementById('sAmt').value);
+    if(!t||!(a>0)){toast('Skriv hvad og beløb');return;}P().spend??={};(P().spend[k]??=[]).push({id:'s'+Date.now(),text:t,amount:a,at:Date.now()});savePers(n);render(true);toast('Tilføjet');});
+  $$('[data-delspend]').forEach(b=>b.onclick=()=>armed(b,()=>{P().spend[k]=(P().spend[k]||[]).filter(x=>x.id!==b.dataset.delspend);savePers(n);render(true);}));
 }
 
 function logView(){
@@ -1071,7 +1189,7 @@ function logView(){
   ${pushCard()}
   <div class="card list log">
     ${state.log.length?state.log.slice().reverse().map(l=>`<div class="item">
-      <div class="avatar" style="width:32px;height:32px;font-size:13px;background:${l.who==='Leon'?'var(--leon-soft)':'var(--emilie-soft)'};color:${l.who==='Leon'?'var(--leon)':'var(--emilie)'}">${esc(l.who[0])}</div>
+      <div class="avatar" style="width:32px;height:32px;font-size:13px;background:${l.who===NB?'var(--leon-soft)':'var(--emilie-soft)'};color:${l.who===NB?'var(--leon)':'var(--emilie)'}">${esc(l.who[0])}</div>
       <div class="nm">${esc(l.text)}<div class="sub">${esc(l.who)} · ${when(l.at)}</div></div></div>`).join('')
     :'<p class="empty">Ingen ændringer endnu. Når en af jer retter en post, står det her.</p>'}
   </div>
@@ -1104,6 +1222,8 @@ function bind(){
   $$('[data-year]').forEach(b=>b.onclick=()=>{yearView=+b.dataset.year;render();});
   $$('[data-logout]').forEach(b=>b.onclick=()=>armed(b,logout,'Log ud?'));
   $$('[data-export]').forEach(b=>b.onclick=exportData);
+  $$('[data-hh]').forEach(b=>b.onclick=()=>openHH(b.dataset.hh));
+  if(H.mine)bindMine();
   $$('[data-push]').forEach(b=>b.onclick=()=>{b.disabled=true;enablePush();});
 }
 
@@ -1121,7 +1241,7 @@ function openBill(x,Y,m,fromCheck){
     <div class="field"><label for="bAmt">Regningens beløb</label><input id="bAmt" type="number" inputmode="decimal" step="0.01" value="${has(v)?+v:''}" placeholder="Fx 1.081,90"></div>
     <div class="field"><label for="bDay">Trækkes normalt fra kontoen</label>${daySelect('bDay',x.day)}</div>
     <div class="field"><label for="bCov">Regningen dækker</label><select id="bCov">${opts.map(i=>{const f=fromIdx(i);return `<option value="${i}" ${i===c?'selected':''}>${MONTHS[f.m]} ${f.Y}</option>`;}).join('')}</select></div>
-    ${fromCheck?`<label style="display:flex;align-items:center;gap:10px;font-size:15px;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="bPaid" checked style="width:22px;height:22px;accent-color:${state.me==='Leon'?'var(--leon)':'var(--emilie)'}"> Kryds af som betalt</label>`:''}
+    ${fromCheck?`<label style="display:flex;align-items:center;gap:10px;font-size:15px;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="bPaid" checked style="width:22px;height:22px;accent-color:${state.me===NB?'var(--leon)':'var(--emilie)'}"> Kryds af som betalt</label>`:''}
     <p class="label err" id="bErr">Indtast et beløb</p>
     <div class="btns">
       ${has(v)?'<button class="btn del" id="bDel" aria-label="Fjern beløb"><i class="ti ti-trash"></i></button>':''}
