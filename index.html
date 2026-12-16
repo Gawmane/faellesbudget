@@ -210,7 +210,7 @@ import { firebaseConfig, vapidKey } from './firebase-config.js';
    Data: Emilie og Leon i roden af databasen, Rikke og Lasse under households/rl/ (se firestore.rules). */
 const HH={
   el:{id:'el',base:'',title:'Fælleskontoen',names:['Emilie','Leon'],start:{y:2026,m:8},trial:{y:2026,m:10},log:true,shared:'Bolig'},
-  rl:{id:'rl',base:'households/rl/',title:'Fælleskontoen',names:['Rikke','Lasse'],start:{y:2027,m:0},trial:null,log:false,mine:true,shared:'Fælles'}
+  rl:{id:'rl',base:'households/rl/',title:'Fælleskontoen',names:['Rikke','Lasse'],start:{y:2026,m:11},remindFrom:{y:2027,m:0},trial:null,log:false,mine:true,shared:'Fælles'}
 };
 /* Hvem må logge ind, og hvilket budget de ser. Admin kan skifte til de andre husstande. */
 const USERS={
@@ -567,7 +567,7 @@ function reminders(){
   const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ci=idx(today.getFullYear(),today.getMonth());
   const me=state.me===NB?'leon':'emilie',out=[];
   for(let i=ci;i<=Math.min(ci+1,MAX_IDX);i++){
-    const {Y,m}=fromIdx(i);if(!active(Y,m)||isTrial(Y,m))continue;
+    const {Y,m}=fromIdx(i);if(!active(Y,m)||isTrial(Y,m)||(H.remindFrom&&i<idx(H.remindFrom.y,H.remindFrom.m)))continue;
     const ch=state.checks[mKey(Y,m)]||{};
     for(const x of state.items){
       if(!x.day)continue;

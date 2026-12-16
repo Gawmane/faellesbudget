@@ -53,7 +53,7 @@ const db = getFirestore(), fcm = getMessaging();
 // Husstande: samme opsætning som HH i index.html. Plads 'emilie' = første navn, plads 'leon' = andet navn.
 const HOUSEHOLDS = [
   { base: '', names: ['Emilie', 'Leon'], start: { y: 2026, m: 8 }, trial: { y: 2026, m: 10 } },
-  { base: 'households/rl/', names: ['Rikke', 'Lasse'], start: { y: 2027, m: 0 }, trial: null }
+  { base: 'households/rl/', names: ['Rikke', 'Lasse'], start: { y: 2026, m: 11 }, trial: null }
 ];
 const todayKey = `${ty}-${String(tm).padStart(2, '0')}-${String(td).padStart(2, '0')}`;
 const dateTxt = `${tomorrow.getDate()}. ${M3[tomorrow.getMonth()]}`;
