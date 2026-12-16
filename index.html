@@ -77,6 +77,10 @@ header.hero{background:var(--accent);color:#fff;margin:0 -16px;padding:28px 20px
 .back{display:flex;align-items:center;gap:12px;padding:22px 0 14px}
 .back button{border:0;background:var(--card);width:40px;height:40px;border-radius:50%;font-size:20px;box-shadow:var(--shadow);cursor:pointer;color:var(--ink)}
 .back h2{margin:0;font-size:24px}
+.quick{display:flex;gap:10px;margin:0 0 14px}
+.quick button{flex:1;display:flex;align-items:center;gap:8px;border:0;background:var(--card);border-radius:18px;padding:14px;font:inherit;font-size:15px;font-weight:600;color:var(--ink);box-shadow:var(--shadow);cursor:pointer}
+.quick button i:first-child{font-size:20px;color:var(--accent)}
+.quick button i:last-child{margin-left:auto;color:var(--muted)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .chip{font-size:13px;background:var(--bg);padding:6px 12px;border-radius:99px}
 .monthnav{display:flex;align-items:center;gap:8px}
@@ -527,12 +531,12 @@ function render(keep){
   if(!booted)return;
   const r=(location.hash.slice(1)||'home').split('/');
   const v=document.getElementById('view');
-  const tab={home:'home',p:'home',items:H.mine?'mine':'items',mine:'mine',check:'check',year:'year',log:'log'}[r[0]]||'home';
+  const tab={home:'home',p:'home',items:H.mine?'mine':'home',mine:'mine',check:'check',year:'year',log:H.mine?'mine':'home'}[r[0]]||'home';
   document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===tab));
   /* Husstande med "Min økonomi": den erstatter Poster, og Ændringer skjules */
   const ib=document.querySelector('nav [data-go="items"]'),lb=document.querySelector('nav [data-go="log"]');
-  if(ib)ib.style.display=H.mine?'none':'';
-  if(lb)lb.style.display=H.mine?'none':'';
+  if(ib)ib.style.display='none'; /* Poster og Ændringer åbnes fra knapperne på Overblik */
+  if(lb)lb.style.display='none';
   if(r[0]==='p')v.innerHTML=r[1]==='ekstra'?extraView():group(r[1]);
   else if(r[0]==='check')v.innerHTML=checkView();
   else if(r[0]==='items')v.innerHTML=H.mine?mineView():allItems();
@@ -628,6 +632,7 @@ function home(){
     }).join('')}</div>
     <p class="label" style="margin-top:12px">${rm.length?`Snit ${kr(ysum/rm.length)}/md · ${kr(ysum)} overført i ${Y}`:`Ingen overførsler endnu i ${Y}`}</p>
   </div>
+  ${H.mine?'':`<div class="quick"><button data-go2="items"><i class="ti ti-list-details"></i>Alle poster<i class="ti ti-chevron-right"></i></button><button data-go2="log"><i class="ti ti-history"></i>Ændringer<i class="ti ti-chevron-right"></i></button></div>`}
   <div class="card">
     <div class="row"><p class="label">Fordeling</p>${monthNav()}</div>
     <div class="split"><div style="width:${t?e/t*100:50}%;background:var(--emilie)"></div><div style="flex:1;background:var(--leon)"></div></div>
@@ -808,7 +813,7 @@ function allItems(){
       <div class="nm">${esc(x.name)}<div class="sub">${dayPrefix(x)}${freqText(x,Y)}</div></div>
       <div class="v">${amt}${GROUPS[x.g]?.shared?halfSub(v):''}</div></div>`;
   };
-  return `<div class="back"><h2>Alle poster</h2></div>
+  return `<div class="back"><button data-back aria-label="Tilbage"><i class="ti ti-arrow-left"></i></button><h2>Alle poster</h2></div>
   <div class="card" style="position:sticky;top:8px;z-index:3">
     <div class="row"><div><p class="label">I alt i ${mName(Y,m)}</p><p class="big" style="font-size:24px">${kr(total(Y,m))}</p></div>${monthNav()}</div>
     ${isTrial(Y,m)?`<p class="label" style="margin-top:8px">${TRIAL_PILL} Udgifterne er rigtige, men overførslerne fulgte ikke budgettet.</p>`:''}
@@ -1308,7 +1313,7 @@ function bindMine(){
 }
 
 function logView(){
-  return `<div class="back"><h2>Ændringer</h2></div>
+  return `<div class="back"><button data-back aria-label="Tilbage"><i class="ti ti-arrow-left"></i></button><h2>Ændringer</h2></div>
   ${pushCard()}
   <div class="card list log">
     ${state.log.length?state.log.slice().reverse().map(l=>`<div class="item">
