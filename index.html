@@ -857,16 +857,21 @@ function mineYearCard(Y){
   const fixed=sumOver(Y,ms,(y,m)=>xfer(slot,y,m)+loans);
   const own=ms.reduce((s,m)=>s+((P.spend||{})[mKey(Y,m)]||[]).reduce((a,x)=>a+(+x.amount||0),0),0);
   const left=income-fixed-own;
-  const parts=[['Faste udgifter',fixed,'var(--bolig)'],['Egne udgifter',own,'var(--extra)'],['Overskud til opsparing',Math.max(0,left),'var(--forbrug)']];
+  /* Opsparing pr. måned: det man har skrevet, ellers automatisk det der var tilbage */
+  const saved=ms.reduce((s,m)=>{const k=mKey(Y,m),set=(P.savings||{})[k];
+    const auto=Math.max(0,inc-xfer(slot,Y,m)-loans-((P.spend||{})[k]||[]).reduce((a,x)=>a+(+x.amount||0),0));
+    return s+(has(set)?+set:auto);},0);
+  const parts=[['Faste udgifter',fixed,'var(--bolig)'],['Egne udgifter',own,'var(--extra)'],['Overført til opsparing',saved,'var(--forbrug)']];
+  if(left-saved>0.5)parts.push(['Blev på kontoen',left-saved,'var(--muted)']);
   const sum=parts.reduce((s,p)=>s+p[1],0)||1;
   let at=0;const grad=parts.map(([,v,c])=>{const a=at;at+=v/sum*100;return `${c} ${a}% ${at}%`;}).join(',');
   const col=slot==='leon'?'var(--leon)':'var(--emilie)';
   return `<div class="card">
     <div class="row"><p class="label">Kun for ${esc(n)} · ${Y}${ms.length?' · '+span(ms):''}${guess?' (forventet)':''}</p><i class="ti ti-lock" style="color:var(--muted)"></i></div>
     ${names.length>1?`<div class="chips" style="margin:8px 0 0">${names.map(x=>`<button class="chip" data-mineperson="${x}" style="border:0;cursor:pointer;font-size:14px;${x===n?`background:${col};color:#fff`:''}">${esc(x)}</button>`).join('')}</div>`:''}
-    <p class="label" style="margin-top:12px">Overskud efter alt er betalt</p>
-    <p class="big" style="color:${left<0?'#b3402f':'var(--forbrug)'}">${left>0?'+':''}${kr(left)}</p>
-    <p class="label">${inc?`kan overføres til opsparing · løn ${kr(income)}`:'Skriv din løn under Min økonomi (blyanten), så regnes overskuddet ud'}</p>
+    <p class="label" style="margin-top:12px">Overført til opsparing</p>
+    <p class="big" style="color:var(--forbrug)">${kr(saved)}</p>
+    <p class="label">${inc?`Overskud efter alt er betalt: <b style="color:${left<0?'#b3402f':'var(--forbrug)'}">${left>0?'+':''}${kr(left)}</b> · løn ${kr(income)}`:'Skriv din løn under Min økonomi (blyanten), så regnes overskuddet ud'}</p>
     <div style="display:flex;align-items:center;gap:18px;margin-top:14px">
       <div style="flex:none;width:120px;height:120px;border-radius:50%;background:conic-gradient(${grad});-webkit-mask:radial-gradient(circle,transparent 34px,#000 35px);mask:radial-gradient(circle,transparent 34px,#000 35px)"></div>
       <div style="flex:1;min-width:0">${parts.map(([l,v,c])=>`<div class="row" style="font-size:14px;padding:3px 0;gap:8px"><span><span class="dot" style="background:${c}"></span>${l}</span><span style="white-space:nowrap">${kr(v)}<br><span class="label">${Math.round(v/sum*100)} %</span></span></div>`).join('')}</div>
@@ -1206,6 +1211,7 @@ function mineView(){
   const loanSum=loans.reduce((s,l)=>s+(+l.amount||0),0),incSum=incomes.reduce((s,x)=>s+(+x.amount||0),0);
   const fixed=xfer(slot,Y,m)+loanSum,spendSum=spend.reduce((s,x)=>s+(+x.amount||0),0);
   const afterFixed=incSum-fixed,left=afterFixed-spendSum;
+  const sav=(P.savings||{})[k],savings=has(sav)?+sav:Math.max(0,left);
   const red=v=>v<0?' style="color:#b3402f"':'';
   const row=(attr,icon,name,sub,amt)=>`<div class="item" ${attr}><i class="ti ${icon} ic"></i><div class="nm">${esc(name)}${sub?`<div class="sub">${sub}</div>`:''}</div><div class="v">${amt}</div></div>`;
   const add=(attr,label)=>`<button class="add" ${attr} style="margin-top:6px"><i class="ti ti-plus"></i>${label}</button>`;
@@ -1230,13 +1236,20 @@ function mineView(){
     ${row(`data-open="bolig"`,'ti-home',`Min halvdel af ${H.shared.toLowerCase()}`,'Det I deler · tryk for at se',kr2(sharedHalf))}
     ${c?row('style="cursor:default"','ti-calculator','Omregning',c>0?'Står allerede på kontoen':'Mangler på kontoen',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
     ${loans.map(l=>row(`data-pers="loans" data-pid="${l.id}"`,'ti-building-bank',l.name,'Lån · tryk for at rette',kr2(+l.amount))).join('')}
-    ${add(`data-new="${slot}"`,'Tilføj fast udgift')}${add('data-persnew="loans"','Tilføj lån')}
+    ${add(`data-new="${slot}"`,'Tilføj fast udgift')}
   </div>
 
   <div class="card list">
     <div class="row" style="margin-bottom:6px"><p class="label">Brugt i ${mName(Y,m)}</p><b>${kr2(spendSum)}</b></div>
     ${spend.map(x=>`<div class="item" style="cursor:default"><i class="ti ti-receipt ic"></i><div class="nm">${esc(x.text)}<div class="sub">${shortDate(x.at)}</div></div><div class="v">${kr2(+x.amount)}</div><button data-delspend="${x.id}" aria-label="Slet" style="border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 0 4px 8px"><i class="ti ti-x"></i></button></div>`).join('')||`<p class="empty" style="padding:8px 0">Skriv hvad du bruger penge på i ${mName(Y,m)}</p>`}
     <div class="inline" style="margin-top:10px"><input id="sText" placeholder="Fx Tøj"><input id="sAmt" type="number" inputmode="decimal" placeholder="Kr." style="max-width:90px"><button data-addspend>Tilføj</button></div>
+  </div>
+  <div class="card list">
+    <div class="row" style="margin-bottom:6px"><p class="label">Overført til opsparing i ${mName(Y,m)}</p></div>
+    <div class="item" data-savings="${Math.max(0,left)}"><i class="ti ti-pig-money ic" style="color:var(--forbrug)"></i>
+      <div class="nm">Opsparing<div class="sub">${has(sav)?`Rettet af dig · tryk for at ændre`:`Automatisk: det der er tilbage · tryk for at ændre`}</div></div>
+      <div class="v" style="color:var(--forbrug)">${kr2(savings)}</div></div>
+    ${has(sav)&&+sav!==Math.max(0,left)?`<p class="label" style="margin-top:6px">${+sav<left?`${kr2(left-+sav)} bliver på kontoen`:`${kr2(+sav-Math.max(0,left))} mere end der er tilbage`}</p>`:''}
   </div>
   `;
 }
@@ -1260,6 +1273,25 @@ function openPers(n,kind,entry){
     savePers(n);closeSheet();render(true);toast('Gemt');
   };
 }
+/* Opsparing pr. måned: automatisk det der er tilbage, med mindre man har skrevet et andet beløb (gemmes i savings["2027-0"]) */
+function openSavings(n,k,auto){
+  const P=persOf(n),cur=(P.savings||{})[k];
+  sh.innerHTML=`<h3>Overført til opsparing</h3>
+    <p class="label" style="margin:-8px 0 16px">Automatisk er det ${kr2(auto)}, det der er tilbage. Skriv et andet beløb, hvis du ikke sætter det hele ind.</p>
+    <div class="field"><label for="svAmt">Beløb</label><input id="svAmt" type="number" inputmode="decimal" step="0.01" value="${has(cur)?+cur:auto}"></div>
+    <div class="btns">${has(cur)?'<button class="btn sec" id="svAuto">Brug automatisk</button>':''}<button class="btn sec" id="svCancel">Annuller</button><button class="btn pri" id="svSave">Gem</button></div>`;
+  bg.classList.add('open');
+  const q=id=>document.getElementById(id);
+  q('svCancel').onclick=closeSheet;
+  setTimeout(()=>q('svAmt').select(),250);
+  if(q('svAuto'))q('svAuto').onclick=()=>{delete P.savings[k];savePers(n);closeSheet();render(true);toast('Automatisk igen');};
+  q('svSave').onclick=()=>{
+    const a=parseFloat(q('svAmt').value.replace(',','.'));
+    if(!(a>=0)){toast('Skriv et beløb');return;}
+    P.savings??={};if(a===auto&&!has(cur))delete P.savings[k];else P.savings[k]=a;
+    savePers(n);closeSheet();render(true);toast('Gemt');
+  };
+}
 function bindMine(){
   const n=minePerson;if(!n)return;
   const k=mKey(selY(),selM());
@@ -1267,6 +1299,7 @@ function bindMine(){
   $m('[data-pers]').forEach(b=>b.onclick=()=>{const kind=b.dataset.pers,list=kind==='incomes'?incomesOf(n):(persOf(n).loans||[]);openPers(n,kind,list.find(x=>x.id===b.dataset.pid));});
   $m('[data-persnew]').forEach(b=>b.onclick=()=>openPers(n,b.dataset.persnew,null));
   $m('[data-salary]').forEach(b=>b.onclick=()=>openPers(n,'incomes',incomesOf(n)[0]||null));
+  $m('[data-savings]').forEach(b=>b.onclick=()=>openSavings(n,k,+b.dataset.savings));
   const addSpend=()=>{const t=document.getElementById('sText').value.trim(),a=parseFloat(document.getElementById('sAmt').value.replace(',','.'));
     if(!t||!(a>0)){toast('Skriv hvad og beløb');return;}const P=persOf(n);P.spend??={};(P.spend[k]??=[]).push({id:'s'+Date.now(),text:t,amount:a,at:Date.now()});savePers(n);render(true);toast('Tilføjet');};
   $m('[data-addspend]').forEach(b=>b.onclick=addSpend);
