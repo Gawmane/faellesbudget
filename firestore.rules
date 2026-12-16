@@ -3,7 +3,7 @@ rules_version = '2';
 // To adskilte budgetter i samme database:
 //  - Emilie og Leon: samlingerne i roden (items, checks, ...).
 //  - Rikke og Lasse: alt under households/rl/. Emilie er admin og kan se det.
-// "Min økonomi" (households/rl/pers/) er privat: kun personen selv og Emilie.
+// "Min økonomi" (pers/) er privat: kun personen selv. Hos Rikke og Lasse kan Emilie (admin) også se den.
 // Samme e-mails står i HOUSEHOLDS i index.html.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -15,11 +15,18 @@ service cloud.firestore {
     function isAdmin()  { return email() == 'emilie.asferg@hotmail.dk'; }
     function isRikke()  { return email() == 'rikke.christensen27@gmail.com'; }
     function isLasse()  { return email() == 'lasse2901@gmail.com'; }
+    function isLeon()   { return email() == 'leonbnnb9940@gmail.com'; }
     function isRL()     { return isRikke() || isLasse() || isAdmin(); }
 
     // Emilie og Leons budget (alt i roden undtagen households)
     match /{col}/{docId} {
-      allow read, write: if isEL() && col != 'households';
+      allow read, write: if isEL() && col != 'households' && col != 'pers';
+    }
+
+    // Emilie og Leons Min økonomi: kun ens eget dokument (emilie_data / leon_data)
+    match /pers/{docId} {
+      allow read, write: if (isAdmin() && docId.matches('^emilie_.*'))
+        || (isLeon() && docId.matches('^leon_.*'));
     }
 
     // Rikke og Lasses fælles budget (ikke "Min økonomi")
