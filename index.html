@@ -473,7 +473,13 @@ const sumG=(g,Y,m)=>items(g).reduce((s,x)=>s+(+val(x,Y,m)||0),0);
 const extrasOf=(Y,m)=>state.extras.filter(e=>e.y===Y&&e.m===m);
 const exSum=(Y,m)=>active(Y,m)?extrasOf(Y,m).reduce((s,e)=>s+(+e.amount||0),0):0;
 const sharedSum=(Y,m)=>sumG('bolig',Y,m)+sumG('forbrug',Y,m)+exSum(Y,m);
-const pays=(p,Y,m)=>sumG(p,Y,m)+sharedSum(Y,m)/2;
+/* Skæv fordeling af en fælles post: x.tilt={p:'emilie'|'leon',amt} betyder at p betaler amt kr. mere end den anden.
+   Hver persons del = halvdelen ± amt/2 (aldrig under 0 eller over hele beløbet). Uden tilt: 50/50. */
+const shareOfV=(x,p,v)=>{v=+v||0;const t=x?.tilt;if(!t||!(+t.amt))return v/2;return Math.max(0,Math.min(v,v/2+(t.p===p?1:-1)*(+t.amt)/2));};
+const shareOf=(x,p,Y,m)=>shareOfV(x,p,val(x,Y,m));
+const gShare=(g,p,Y,m)=>items(g).reduce((s,x)=>s+shareOf(x,p,Y,m),0);
+const tiltSum=(p,Y,m)=>gShare('bolig',p,Y,m)+gShare('forbrug',p,Y,m)-(sumG('bolig',Y,m)+sumG('forbrug',Y,m))/2;
+const pays=(p,Y,m)=>sumG(p,Y,m)+sharedSum(Y,m)/2+tiltSum(p,Y,m);
 const total=(Y,m)=>pays('emilie',Y,m)+pays('leon',Y,m);
 /* Omregning: penge der allerede står på (eller mangler på) kontoen. Påvirker kun hvad der skal OVERFØRES, ikke udgifterne. */
 const adjOf=(Y,m)=>(state.adjust||[]).filter(a=>a.y===Y&&a.m===m);
@@ -588,7 +594,7 @@ function reminders(){
       const v=val(x,Y,m);if(!(+v>0))continue;
       const d=drawDate(x,Y,m),from=new Date(d);from.setDate(from.getDate()-1);
       if(today<from)continue;
-      out.push({x,Y,m,d,amt:GROUPS[x.g]?.shared?+v/2:+v,late:today>d,isToday:+today===+d});
+      out.push({x,Y,m,d,amt:GROUPS[x.g]?.shared?shareOfV(x,me,v):+v,late:today>d,isToday:+today===+d});
     }
   }
   return out.sort((a,b)=>a.d-b.d);
@@ -597,7 +603,7 @@ function remindBanner(){
   const rs=reminders();if(!rs.length)return '';
   const when=r=>r.late?'skulle være trukket '+r.d.getDate()+'. '+M3[r.d.getMonth()]:r.isToday?'trækkes i dag':'trækkes i morgen';
   return `<div class="remind" data-remind="${idx(rs[0].Y,rs[0].m)}"><i class="ti ti-bell-ringing"></i><div style="flex:1;min-width:0">
-    <b>Husk at betale</b>${rs.map(r=>`<div class="sub">${esc(r.x.name)} · ${kr2(r.amt)}${GROUPS[r.x.g]?.shared?' (din halvdel, fælles)':''} · ${when(r)}</div>`).join('')}
+    <b>Husk at betale</b>${rs.map(r=>`<div class="sub">${esc(r.x.name)} · ${kr2(r.amt)}${GROUPS[r.x.g]?.shared?(r.x.tilt?' (din del, fælles)':' (din halvdel, fælles)'):''} · ${when(r)}</div>`).join('')}
     </div><i class="ti ti-chevron-right"></i></div>`;
 }
 
@@ -705,11 +711,11 @@ function group(g){
        <p class="label" style="margin-top:12px">Tast regningen ind inden overførslen ${transferDay(Y,m)}. Indtil da tæller den med 0 kr.</p>`;
   }else if(G.shared){
     summary=`<p class="label">${H.shared} i ${mName(Y,m)}</p><p class="big">${kr(sumG('bolig',Y,m))}</p>
-       <div class="chips"><span class="chip">${NA} ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">${NB} ${kr(sumG('bolig',Y,m)/2)}</span></div>`;
+       <div class="chips"><span class="chip">${NA} ${kr(gShare('bolig','emilie',Y,m))}</span><span class="chip">${NB} ${kr(gShare('bolig','leon',Y,m))}</span></div>`;
   }else{
     const rm=monthsOf(Y,realized);
     summary=`<p class="label">${G.name} indsætter i ${mName(Y,m)}</p><p class="big">${kr(pays(g,Y,m))}</p>
-       <div class="chips"><span class="chip">Egne ${kr(sumG(g,Y,m))}</span><span class="chip">½ ${H.shared.toLowerCase()} ${kr(sumG('bolig',Y,m)/2)}</span><span class="chip">½ forbrug ${kr(sumG('forbrug',Y,m)/2)}</span>${exSum(Y,m)?`<span class="chip">½ uforudset ${kr(exSum(Y,m)/2)}</span>`:''}</div>
+       <div class="chips"><span class="chip">Egne ${kr(sumG(g,Y,m))}</span><span class="chip">${H.shared} ${kr(gShare('bolig',g,Y,m))}</span><span class="chip">½ forbrug ${kr(gShare('forbrug',g,Y,m))}</span>${exSum(Y,m)?`<span class="chip">½ uforudset ${kr(exSum(Y,m)/2)}</span>`:''}</div>
        <p class="label" style="margin-top:12px">${kr(sumOver(Y,rm,(y,i)=>pays(g,y,i)))} indsat i ${Y} indtil nu</p>`;
   }
   return `
@@ -1005,7 +1011,7 @@ function payStatus(Y,m){
   /* Beløbet fordeles efter hvem posten tilhører – ikke hvem der satte fluebenet. Fælles poster deles 50/50. */
   rowsFor(Y,m).forEach(s=>s.rows.forEach(r=>{if(r.pending)return;n++;tot+=r.amt;const c=ch[r.key];if(!c)return;
     if(s.g==='emilie'){e+=r.amt;done++;}else if(s.g==='leon'){l+=r.amt;done++;}
-    else{if(halfPaid(c,'emilie'))e+=r.amt/2;if(halfPaid(c,'leon'))l+=r.amt/2;if(paidOf(c)==='both')done++;else half++;}}));
+    else{if(halfPaid(c,'emilie'))e+=shareOfV(r.x,'emilie',r.amt);if(halfPaid(c,'leon'))l+=shareOfV(r.x,'leon',r.amt);if(paidOf(c)==='both')done++;else half++;}}));
   return {tot,e,l,n,done,half};
 }
 const notesFor=(Y,m,row)=>state.notes.filter(n=>n.month===mKey(Y,m)&&(n.row??null)===row);
@@ -1016,7 +1022,7 @@ function checkView(){
   if(!active(Y,m))return `<div class="back"><h2>Tjekliste</h2></div><div class="card"><p class="empty">Måneden ligger før budgettets start</p></div>`;
   const k=mKey(Y,m),ch=state.checks[k]||{},st=payStatus(Y,m);
   const pct=v=>st.tot?v/st.tot*100:0;
-  const bo=sumG('bolig',Y,m)/2,fo=sumG('forbrug',Y,m)/2,ex=exSum(Y,m)/2,miss=missing(Y,m).map(x=>x.name);
+  const fo=sumG('forbrug',Y,m)/2,ex=exSum(Y,m)/2,miss=missing(Y,m).map(x=>x.name);
   /* Pr. person: andel af udgifterne − omregning = overfør i alt; overfør i alt − betalt = mangler.
      Betalt = afkrydsede poster, men højst overfør i alt: omregningen (penge der allerede stod på kontoen)
      har dækket resten af posterne. Så går linjerne altid op. */
@@ -1028,7 +1034,7 @@ function checkView(){
       <div style="flex:1;min-width:0">
         <div class="row"><b>${H.mine?`${G.name} betaler`:`Overfør ${G.name}`}</b>${r>0.005?`<span class="xamt">${kr2(r)}</span>`:`<span class="xamt" style="color:var(--forbrug);font-size:16px"><i class="ti ti-circle-check"></i> Betalt</span>`}</div>
         ${r>0.005&&paid>0?`<div class="sub" style="text-align:right;margin-top:0">mangler</div>`:''}
-        <div class="sub">${[['Egne',sumG(p,Y,m)],['½ '+H.shared.toLowerCase(),bo],['½ forbrug',fo],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
+        <div class="sub">${[['Egne',sumG(p,Y,m)],[(items('bolig').some(x=>x.tilt)?'':'½ ')+H.shared.toLowerCase(),gShare('bolig',p,Y,m)],['½ forbrug',gShare('forbrug',p,Y,m)],['½ uforudset',ex]].filter(([,v])=>v>0).map(([l,v])=>`${l} ${kr2(v)}`).join(' + ')}</div>
         <div class="xlines">
           ${c?line('Din andel',kr2(share))+line(c>0?'Omregning':'Omregning (mangler)',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
           ${line(H.mine?'I alt':'Overfør i alt',kr2(xfer(p,Y,m)),true)}
@@ -1056,7 +1062,7 @@ function checkView(){
     ${isTrial(Y,m)?`<p class="label" style="margin-top:8px">${TRIAL_PILL}</p>`:''}
   </div>
   <div class="card">
-    <p class="label">Betalt i ${mName(Y,m)} · fælles poster deles 50/50</p>
+    <p class="label">Betalt i ${mName(Y,m)} · fælles poster deles ${items('bolig').some(x=>x.tilt)?'som aftalt':'50/50'}</p>
     <p class="big" style="font-size:24px">${kr(st.e+st.l)} <span class="label" style="font-size:15px;font-weight:400">af ${kr(st.tot)}</span></p>
     <div class="progress"><div style="width:${pct(st.e)}%;background:var(--emilie)"></div><div style="width:${pct(st.l)}%;background:var(--leon)"></div></div>
     <div class="row" style="font-size:13px;flex-wrap:wrap">
@@ -1106,14 +1112,14 @@ function toggleCheck(key){
 /* Fælles post: vælg om begge har betalt eller kun den ene halvdel */
 function openPaidSheet(key,name){
   const Y=selY(),m=selM(),k=mKey(Y,m),c=state.checks[k]?.[key],cur=paidOf(c);
-  const row=rowsFor(Y,m).flatMap(s=>s.rows).find(r=>r.key===key),half=row?kr2(row.amt/2):'';
+  const row=rowsFor(Y,m).flatMap(s=>s.rows).find(r=>r.key===key),half=!row?'':row.x?.tilt?`${NA} ${kr2(shareOfV(row.x,'emilie',row.amt))} · ${NB} ${kr2(shareOfV(row.x,'leon',row.amt))}`:kr2(row.amt/2)+' hver';
   const opt=(v,icon,label,sub)=>`<button class="adjbtn paidopt ${cur===v?'on':''}" data-paid="${v}"><i class="ti ${icon}"></i><span style="flex:1;text-align:left">${label}<span class="sub" style="display:block">${sub}</span></span>${cur===v?'<i class="ti ti-check"></i>':''}</button>`;
   sh.innerHTML=`<h3>${esc(name)}</h3>
-    <p class="label" style="margin:-8px 0 14px">Fælles post · ${MONTHS[m]} ${Y} · ${half} hver</p>
+    <p class="label" style="margin:-8px 0 14px">Fælles post · ${MONTHS[m]} ${Y} · ${half}</p>
     <p class="label" style="margin-bottom:8px">Hvem har betalt?</p>
     ${opt('both','ti-users','Begge har betalt','Hele beløbet er betalt')}
-    ${opt('emilie','ti-user',`Kun ${NA}`,`${NA}s halvdel på ${half}`)}
-    ${opt('leon','ti-user',`Kun ${NB}`,`${NB}s halvdel på ${half}`)}
+    ${opt('emilie','ti-user',`Kun ${NA}`,row?.x?.tilt?`${NA}s del: ${kr2(shareOfV(row.x,'emilie',row.amt))}`:`${NA}s halvdel på ${row?kr2(row.amt/2):''}`)}
+    ${opt('leon','ti-user',`Kun ${NB}`,row?.x?.tilt?`${NB}s del: ${kr2(shareOfV(row.x,'leon',row.amt))}`:`${NB}s halvdel på ${row?kr2(row.amt/2):''}`)}
     ${c?opt('none','ti-x','Ingen har betalt','Fjern fluebenet'):''}
     <div class="btns"><button class="btn sec" id="pCancel">Luk</button></div>`;
   bg.classList.add('open');
@@ -1295,7 +1301,7 @@ function mineView(){
   <div class="card list">
     <div class="row" style="margin-bottom:6px"><p class="label">Det bruger jeg fast hver måned</p><b>${kr2(fixed)}</b></div>
     ${own.map(x=>row(`data-edit="${x.id}"`,x.icon||'ti-receipt',x.name,`${dayPrefix(x)}${freqText(x,Y)}`,kr2(+val(x,Y,m)||0))).join('')}
-    ${row(`data-open="bolig"`,'ti-home',`Min halvdel af ${H.shared.toLowerCase()}`,'Det I deler · tryk for at se',kr2(sharedHalf))}
+    ${row(`data-open="bolig"`,'ti-home',`${items('bolig').some(x=>x.tilt)?'Min del af':'Min halvdel af'} ${H.shared.toLowerCase()}`,'Det I deler · tryk for at se',kr2(sharedHalf))}
     ${c?row('style="cursor:default"','ti-calculator','Omregning',c>0?'Står allerede på kontoen':'Mangler på kontoen',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
     ${loans.map(l=>row(`data-pers="loans" data-pid="${l.id}"`,'ti-lock',l.name,'Kun i Min økonomi · tryk for at rette',kr2(+l.amount))).join('')}
     ${add(H.mine?`data-new="${slot}"`:'data-persnew="loans"','Tilføj fast udgift')}
@@ -1478,6 +1484,8 @@ function openSheet(x,g){
     return;
   }
   const a=x?fixedArr(x,Y):all(0);
+  /* Kun Rikke og Lasse: fælles faste poster kan deles skævt */
+  const tiltable=H.mine&&(x?x.g:g)==='bolig';
   sh.innerHTML=`
     <h3>${isNew?'Ny post · '+GROUPS[g].name:'Ret post'}</h3>
     <div class="field"><label for="fName">Navn</label><input id="fName" value="${esc(x?x.name:'')}" placeholder="Fx Tandlægeforsikring"></div>
@@ -1486,6 +1494,10 @@ function openSheet(x,g){
     <div class="field"><label>Beløb pr. måned i ${Y}</label>
       <div class="mgrid">${MONTHS.map((n,m)=>`<div><span>${n}</span><input type="number" inputmode="decimal" step="0.01" data-mi="${m}" value="${+a[m]||''}" placeholder="0" ${active(Y,m)?'':'disabled title="Før budgettets start"'}></div>`).join('')}</div></div>
     <div class="field"><label for="fDay">Trækkes fra kontoen</label>${daySelect('fDay',x?.day)}</div>
+    ${tiltable?`<div class="field"><label for="fTiltP">Hvordan deler I den?</label>
+      <select id="fTiltP"><option value="">Lige (50/50)</option><option value="emilie" ${x?.tilt?.p==='emilie'?'selected':''}>${NA} betaler mere</option><option value="leon" ${x?.tilt?.p==='leon'?'selected':''}>${NB} betaler mere</option></select>
+      <div class="inline" id="fTiltRow" style="margin-top:8px;${x?.tilt?'':'display:none'}"><input id="fTiltA" type="number" inputmode="decimal" placeholder="Hvor meget mere, fx 1000" value="${x?.tilt?+x.tilt.amt:''}"></div>
+      <p class="label" id="fTiltTxt" style="margin-top:6px"></p></div>`:''}
     <p class="label">Ændringer gælder for ${Y} og fortsætter i de næste år, indtil I retter dem igen.</p>
     ${x&&x.by?`<p class="label" style="margin-top:6px">Sidst rettet af ${esc(x.by)} · ${when(x.at)}</p>`:''}
     <p class="label err" id="fErr"></p>
@@ -1499,6 +1511,12 @@ function openSheet(x,g){
   const q=id=>document.getElementById(id);
   q('fApply').onclick=()=>{const v=q('fAll').value;if(v==='')return;sh.querySelectorAll('[data-mi]').forEach(i=>i.value=v);};
   q('fCancel').onclick=closeSheet;
+  /* Skæv fordeling: vis med det samme, hvad hver betaler */
+  const tiltRead=()=>{if(!tiltable)return null;const p=q('fTiltP').value,amt=parseFloat((q('fTiltA').value||'').replace(',','.'));return p&&amt>0?{p,amt}:null;};
+  const tiltShow=()=>{if(!tiltable)return;q('fTiltRow').style.display=q('fTiltP').value?'':'none';
+    const v=+sh.querySelector(`[data-mi="${selM()}"]`)?.value||0,t=tiltRead(),fx={tilt:t};
+    q('fTiltTxt').textContent=v?`I ${MONTHS[selM()].toLowerCase()}: ${NA} ${kr2(shareOfV(fx,'emilie',v))} · ${NB} ${kr2(shareOfV(fx,'leon',v))}`:'';};
+  if(tiltable){q('fTiltP').onchange=tiltShow;q('fTiltA').oninput=tiltShow;sh.querySelectorAll('[data-mi]').forEach(i=>i.addEventListener('input',tiltShow));tiltShow();}
   if(q('fPriv'))q('fPriv').onclick=()=>armed(q('fPriv'),()=>{
     const amt=+fixedArr(x,Y)[selM()]||+fixedArr(x,Y).find(v=>+v>0)||0;
     (persOf(ME.name).loans??=[]).push({id:'l'+Date.now(),name:x.name,amount:amt});
@@ -1514,9 +1532,11 @@ function openSheet(x,g){
     const name=q('fName').value.trim();
     if(!name){q('fErr').textContent='Giv posten et navn';q('fErr').style.display='block';return;}
     const na=[...sh.querySelectorAll('[data-mi]')].map(i=>Math.max(0,parseFloat(i.value.replace(',','.'))||0));
-    const now=Date.now(),day=readDay(q('fDay').value);
+    const now=Date.now(),day=readDay(q('fDay').value),tilt=tiltRead();
+    if(tiltable&&q('fTiltP').value&&!tilt){q('fErr').textContent='Skriv hvor meget mere';q('fErr').style.display='block';return;}
+    const tiltTxt=t=>t?`${t.p==='emilie'?NA:NB} betaler ${kr2(t.amt)} mere`:'deles lige';
     if(isNew){
-      state.items.push({g,name,icon:'ti-receipt',years:{[Y]:na},day,id:'n'+now,by:state.me,at:now});
+      state.items.push({g,name,icon:'ti-receipt',years:{[Y]:na},day,...(tilt?{tilt}:{}),id:'n'+now,by:state.me,at:now});
       addLog(`Tilføjede ${name} (${GROUPS[g].name})`);
     }else{
       const changes=[];
@@ -1525,7 +1545,9 @@ function openSheet(x,g){
       if(na.some((v,i)=>v!==(+a[i]||0))){
         changes.push(!irregular(na)&&!irregular(a)?`${name}: ${kr2(+a[0]||0)} → ${kr2(na[0])} pr. md`:`${name}: nye månedsbeløb for ${Y}`);
       }
+      if(tiltable&&JSON.stringify(tilt)!==JSON.stringify(x.tilt||null))changes.push(`${name}: ${tiltTxt(tilt)}`);
       if(!changes.length){closeSheet();return;}
+      if(tiltable){if(tilt)x.tilt=tilt;else delete x.tilt;}
       /* Senere år, der stadig har de gamle beløb, får også de nye (ellers "springer" fx januar tilbage, når man retter i december) */
       const old=JSON.stringify(a.map(v=>+v||0));
       for(const y of Object.keys(x.years).map(Number))if(y>Y&&JSON.stringify(x.years[y].map(v=>+v||0))===old)x.years[y]=[...na];
