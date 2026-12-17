@@ -454,6 +454,7 @@ const selY=()=>fromIdx(sel).Y, selM=()=>fromIdx(sel).m;
 /* ---------- calculations ---------- */
 const kr=v=>new Intl.NumberFormat('da-DK',{maximumFractionDigits:0}).format(Math.round(v))+' kr.';
 const kr2=v=>new Intl.NumberFormat('da-DK',{minimumFractionDigits:Math.round(v*100)%100?2:0,maximumFractionDigits:2}).format(v)+' kr.';
+const kr2n=v=>Math.round((+v||0)*100)/100;
 const halfSub=a=>(+a>0)?`<div class="sub" style="font-weight:400">${kr2(+a/2)} hver</div>`:'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const has=v=>v!=null&&v!=='';
@@ -473,9 +474,11 @@ const sumG=(g,Y,m)=>items(g).reduce((s,x)=>s+(+val(x,Y,m)||0),0);
 const extrasOf=(Y,m)=>state.extras.filter(e=>e.y===Y&&e.m===m);
 const exSum=(Y,m)=>active(Y,m)?extrasOf(Y,m).reduce((s,e)=>s+(+e.amount||0),0):0;
 const sharedSum=(Y,m)=>sumG('bolig',Y,m)+sumG('forbrug',Y,m)+exSum(Y,m);
-/* Skæv fordeling af en fælles post: x.tilt={p:'emilie'|'leon',amt} betyder at p betaler amt kr. mere end den anden.
-   Hver persons del = halvdelen ± amt/2 (aldrig under 0 eller over hele beløbet). Uden tilt: 50/50. */
-const shareOfV=(x,p,v)=>{v=+v||0;const t=x?.tilt;if(!t||!(+t.amt))return v/2;return Math.max(0,Math.min(v,v/2+(t.p===p?1:-1)*(+t.amt)/2));};
+/* Anden fordeling af en fælles post: x.tilt={emilie:kr,leon:kr} = hvad hver betaler. Ændres postens beløb senere,
+   fordeles det nye beløb i samme forhold. (Ældre form {p,amt}: p betaler amt mere end den anden.) Uden tilt: 50/50. */
+const shareOfV=(x,p,v)=>{v=+v||0;const t=x?.tilt;if(!t)return v/2;
+  if(t.p)return +t.amt?Math.max(0,Math.min(v,v/2+(t.p===p?1:-1)*(+t.amt)/2)):v/2;
+  const a=+t.emilie||0,b=+t.leon||0;return a+b>0?v*(p==='emilie'?a:b)/(a+b):v/2;};
 const shareOf=(x,p,Y,m)=>shareOfV(x,p,val(x,Y,m));
 const gShare=(g,p,Y,m)=>items(g).reduce((s,x)=>s+shareOf(x,p,Y,m),0);
 const tiltSum=(p,Y,m)=>gShare('bolig',p,Y,m)+gShare('forbrug',p,Y,m)-(sumG('bolig',Y,m)+sumG('forbrug',Y,m))/2;
@@ -1495,8 +1498,8 @@ function openSheet(x,g){
       <div class="mgrid">${MONTHS.map((n,m)=>`<div><span>${n}</span><input type="number" inputmode="decimal" step="0.01" data-mi="${m}" value="${+a[m]||''}" placeholder="0" ${active(Y,m)?'':'disabled title="Før budgettets start"'}></div>`).join('')}</div></div>
     <div class="field"><label for="fDay">Trækkes fra kontoen</label>${daySelect('fDay',x?.day)}</div>
     ${tiltable?`<div class="field"><label for="fTiltP">Hvordan deler I den?</label>
-      <select id="fTiltP"><option value="">Lige (50/50)</option><option value="emilie" ${x?.tilt?.p==='emilie'?'selected':''}>${NA} betaler mere</option><option value="leon" ${x?.tilt?.p==='leon'?'selected':''}>${NB} betaler mere</option></select>
-      <div class="inline" id="fTiltRow" style="margin-top:8px;${x?.tilt?'':'display:none'}"><input id="fTiltA" type="number" inputmode="decimal" placeholder="Hvor meget mere, fx 1000" value="${x?.tilt?+x.tilt.amt:''}"></div>
+      <select id="fTiltP"><option value="">Lige (50/50)</option><option value="own" ${x?.tilt?'selected':''}>Andet: vi skriver selv beløbene</option></select>
+      <div class="inline" id="fTiltRow" style="margin-top:8px;${x?.tilt?'':'display:none'}"><label style="flex:1"><span class="label">${NA}</span><input id="fTiltE" type="number" inputmode="decimal" step="0.01" value="${x?.tilt?kr2n(shareOfV(x,'emilie',a[selM()])):''}"></label><label style="flex:1"><span class="label">${NB}</span><input id="fTiltL" type="number" inputmode="decimal" step="0.01" value="${x?.tilt?kr2n(shareOfV(x,'leon',a[selM()])):''}"></label></div>
       <p class="label" id="fTiltTxt" style="margin-top:6px"></p></div>`:''}
     <p class="label">Ændringer gælder for ${Y} og fortsætter i de næste år, indtil I retter dem igen.</p>
     ${x&&x.by?`<p class="label" style="margin-top:6px">Sidst rettet af ${esc(x.by)} · ${when(x.at)}</p>`:''}
@@ -1509,14 +1512,19 @@ function openSheet(x,g){
     </div>`;
   bg.classList.add('open');
   const q=id=>document.getElementById(id);
-  q('fApply').onclick=()=>{const v=q('fAll').value;if(v==='')return;sh.querySelectorAll('[data-mi]').forEach(i=>i.value=v);};
+  q('fApply').onclick=()=>{const v=q('fAll').value;if(v==='')return;sh.querySelectorAll('[data-mi]').forEach(i=>i.value=v);tiltShow();};
   q('fCancel').onclick=closeSheet;
   /* Skæv fordeling: vis med det samme, hvad hver betaler */
-  const tiltRead=()=>{if(!tiltable)return null;const p=q('fTiltP').value,amt=parseFloat((q('fTiltA').value||'').replace(',','.'));return p&&amt>0?{p,amt}:null;};
+  const num=id=>parseFloat((q(id).value||'').replace(',','.'));
+  const curV=()=>+sh.querySelector(`[data-mi="${selM()}"]`)?.value||0;
+  const tiltRead=()=>{if(!tiltable||!q('fTiltP').value)return null;const e=num('fTiltE'),l=num('fTiltL');return e>=0&&l>=0&&e+l>0?{emilie:e,leon:l}:null;};
   const tiltShow=()=>{if(!tiltable)return;q('fTiltRow').style.display=q('fTiltP').value?'':'none';
-    const v=+sh.querySelector(`[data-mi="${selM()}"]`)?.value||0,t=tiltRead(),fx={tilt:t};
-    q('fTiltTxt').textContent=v?`I ${MONTHS[selM()].toLowerCase()}: ${NA} ${kr2(shareOfV(fx,'emilie',v))} · ${NB} ${kr2(shareOfV(fx,'leon',v))}`:'';};
-  if(tiltable){q('fTiltP').onchange=tiltShow;q('fTiltA').oninput=tiltShow;sh.querySelectorAll('[data-mi]').forEach(i=>i.addEventListener('input',tiltShow));tiltShow();}
+    const v=curV(),t=tiltRead(),d=t?v-t.emilie-t.leon:0;
+    q('fTiltTxt').textContent=!q('fTiltP').value?(v?`${NA} og ${NB} betaler ${kr2(v/2)} hver`:''):!t?`Skriv hvad ${NA} og ${NB} hver betaler`:Math.abs(d)<0.01?`I alt ${kr2(v)}, det passer`:d>0?`Mangler ${kr2(d)} for at nå ${kr2(v)}`:`${kr2(-d)} for meget, posten er ${kr2(v)}`;};
+  if(tiltable){const other=(src,dst)=>()=>{const s=num(src),v=curV();if(s>=0&&v)q(dst).value=kr2n(Math.max(0,v-s));tiltShow();};
+    q('fTiltP').onchange=()=>{if(q('fTiltP').value&&!q('fTiltE').value){const v=curV();q('fTiltE').value=kr2n(v/2);q('fTiltL').value=kr2n(v/2);}tiltShow();};
+    q('fTiltE').oninput=other('fTiltE','fTiltL');q('fTiltL').oninput=other('fTiltL','fTiltE');
+    sh.querySelectorAll('[data-mi]').forEach(i=>i.addEventListener('input',tiltShow));tiltShow();}
   if(q('fPriv'))q('fPriv').onclick=()=>armed(q('fPriv'),()=>{
     const amt=+fixedArr(x,Y)[selM()]||+fixedArr(x,Y).find(v=>+v>0)||0;
     (persOf(ME.name).loans??=[]).push({id:'l'+Date.now(),name:x.name,amount:amt});
@@ -1533,8 +1541,8 @@ function openSheet(x,g){
     if(!name){q('fErr').textContent='Giv posten et navn';q('fErr').style.display='block';return;}
     const na=[...sh.querySelectorAll('[data-mi]')].map(i=>Math.max(0,parseFloat(i.value.replace(',','.'))||0));
     const now=Date.now(),day=readDay(q('fDay').value),tilt=tiltRead();
-    if(tiltable&&q('fTiltP').value&&!tilt){q('fErr').textContent='Skriv hvor meget mere';q('fErr').style.display='block';return;}
-    const tiltTxt=t=>t?`${t.p==='emilie'?NA:NB} betaler ${kr2(t.amt)} mere`:'deles lige';
+    if(tiltable&&q('fTiltP').value){const t=tilt;if(!t||Math.abs(curV()-t.emilie-t.leon)>=0.01){q('fErr').textContent=`${NA}s og ${NB}s beløb skal give ${kr2(curV())} tilsammen`;q('fErr').style.display='block';return;}}
+    const tiltTxt=t=>t?`${NA} ${kr2(t.emilie)}, ${NB} ${kr2(t.leon)}`:'deles lige';
     if(isNew){
       state.items.push({g,name,icon:'ti-receipt',years:{[Y]:na},day,...(tilt?{tilt}:{}),id:'n'+now,by:state.me,at:now});
       addLog(`Tilføjede ${name} (${GROUPS[g].name})`);
