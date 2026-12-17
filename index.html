@@ -643,6 +643,7 @@ function home(){
       <span><span class="dot" style="background:var(--leon)"></span>${NB} ${kr(l)}</span>
     </div>
   </div>
+  ${foodCard(Y,m)}
   <div class="grid">
     ${['emilie','leon'].map(p=>{const G=GROUPS[p];return `
     <div class="card tile" data-open="${p}">
@@ -887,6 +888,41 @@ function mineYearCard(Y){
   </div>`;
 }
 
+/* Kun Rikke og Lasse: madkontoen. Mad-posten (fælles) er budgettet; hvad de faktisk brugte gemmes på posten i spent["2027-0"].
+   Det de ikke brugte, er sparet. */
+const foodItem=()=>H.mine?state.items.find(x=>GROUPS[x.g]?.shared&&!x.v&&/^mad/i.test(x.name)):null;
+function foodOf(Y,m){const x=foodItem();if(!x||!active(Y,m))return null;const b=+val(x,Y,m)||0,s=(x.spent||{})[mKey(Y,m)];return {x,b,spent:has(s)?+s:null,saved:has(s)?b-+s:null};}
+function foodCard(Y,m){
+  const f=foodOf(Y,m);if(!f||!f.b)return '';
+  const pct=f.spent==null?0:Math.min(100,f.spent/f.b*100),good=f.saved!=null&&f.saved>=0;
+  return `<div class="card" data-food="${idx(Y,m)}" style="cursor:pointer${f.saved!=null?`;background:${good?'#e6f2e3':'#f8e4e0'}`:''}">
+    <div class="row"><p class="label"><i class="ti ti-shopping-cart"></i> Mad i ${mName(Y,m)}</p><i class="ti ti-pencil" style="color:var(--muted)"></i></div>
+    ${f.saved==null?`<p class="big">${kr(f.b)}</p><p class="label">Sat af til mad. Skriv hvad I faktisk brugte, når måneden er slut.</p>`
+    :`<p class="big" style="color:${good?'var(--forbrug)':'#b3402f'}">${good?`I har sparet ${kr2(f.saved)}`:`${kr2(-f.saved)} over`}</p>
+      <div class="split" style="margin:10px 0 6px"><div style="width:${pct}%;background:${good?'var(--forbrug)':'#b3402f'}"></div><div style="flex:1;background:#fff8"></div></div>
+      <p class="label">Brugt ${kr2(f.spent)} af ${kr2(f.b)}</p>`}
+  </div>`;
+}
+function foodYearCard(Y){
+  const ms=MONTHS.map((_,m)=>m).map(m=>foodOf(Y,m)).filter(f=>f&&f.saved!=null);
+  if(!foodItem()||!ms.length)return '';
+  const s=ms.reduce((a,f)=>a+f.saved,0);
+  return `<div class="card" style="background:${s>=0?'#e6f2e3':'#f8e4e0'}"><p class="label"><i class="ti ti-shopping-cart"></i> Sparet på mad i ${Y}</p>
+    <p class="big" style="color:${s>=0?'var(--forbrug)':'#b3402f'}">${s>=0?'':'− '}${kr2(Math.abs(s))}</p><p class="label">${ms.length} ${ms.length===1?'måned':'måneder'} skrevet ind</p></div>`;
+}
+function openFood(i){
+  const {Y,m}=fromIdx(i),f=foodOf(Y,m);if(!f)return;
+  sh.innerHTML=`<h3>Mad i ${mName(Y,m)}</h3>
+    <p class="label" style="margin:-8px 0 14px">Sat af: ${kr2(f.b)}. Skriv hvad I faktisk brugte på mad i måneden.</p>
+    <div class="field"><label for="fdAmt">Brugt på mad</label><input id="fdAmt" type="number" inputmode="decimal" step="0.01" value="${f.spent??''}" placeholder="${f.b}"></div>
+    <div class="btns">${f.spent!=null?'<button class="btn sec" id="fdClear">Ryd</button>':''}<button class="btn sec" id="fdCancel">Annuller</button><button class="btn pri" id="fdSave">Gem</button></div>`;
+  bg.classList.add('open');
+  const q=id=>document.getElementById(id),k=mKey(Y,m);
+  q('fdCancel').onclick=closeSheet;setTimeout(()=>q('fdAmt').focus(),250);
+  if(q('fdClear'))q('fdClear').onclick=()=>{delete f.x.spent[k];save();closeSheet();render(true);};
+  q('fdSave').onclick=()=>{const a=parseFloat(q('fdAmt').value.replace(',','.'));if(!(a>=0)){toast('Skriv et beløb');return;}
+    (f.x.spent??={})[k]=a;addLog(`Skrev at maden kostede ${kr2(a)} i ${mName(Y,m)}`);save();closeSheet();render(true);toast(a<=f.b?`Sparet ${kr2(f.b-a)}`:'Gemt');};
+}
 function yearPage(){
   const Y=yearView,ms=monthsOf(Y,realized);
   const tot=sumOver(Y,ms,total);
@@ -920,6 +956,7 @@ function yearPage(){
       <div><b>${kr(sumOver(Y,ms,(y,m)=>pays('leon',y,m)))}</b><span>indsat af ${NB}</span></div>
     </div>
   </div>
+  ${foodYearCard(Y)}
   ${mineYearCard(Y)}
   <div class="card">
     <p class="label">Hvor gik pengene hen?</p>
@@ -1348,6 +1385,7 @@ function bind(){
   $$('[data-sel]').forEach(b=>b.onclick=()=>{sel=+b.dataset.sel;render();});
   $$('[data-m]').forEach(b=>b.onclick=()=>{sel=Math.min(MAX_IDX,Math.max(START_IDX,sel+ +b.dataset.m));render();});
   $$('[data-open]').forEach(b=>b.onclick=()=>go('p/'+b.dataset.open));
+  $$('[data-food]').forEach(b=>b.onclick=()=>openFood(+b.dataset.food));
   $$('[data-back]').forEach(b=>b.onclick=()=>history.length>1?history.back():go('home'));
   $$('[data-edit]').forEach(b=>b.onclick=()=>{const x=state.items.find(i=>i.id===b.dataset.edit);x.v?openBill(x,selY(),selM()):openSheet(x);});
   $$('[data-bill]').forEach(b=>b.onclick=()=>openBill(state.items.find(i=>i.id===b.dataset.bill),+b.dataset.by,+b.dataset.bm));
