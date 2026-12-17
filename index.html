@@ -24,6 +24,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{min-height:100vh}
+/* Admin ser en anden husstand: lilla i stedet for blå, så det er tydeligt, at det ikke er ens eget budget */
+body.guest{--accent:#7a4fa3;--accent-soft:#ece3f5}
 .app{max-width:480px;margin:0 auto;padding:0 16px 110px}
 header.hero{background:var(--accent);color:#fff;margin:0 -16px;padding:28px 20px 70px;border-bottom-right-radius:60% 40px}
 .hero small{opacity:.8;font-size:14px}
@@ -545,6 +547,7 @@ function render(keep){
   else if(r[0]==='log')v.innerHTML=H.mine?mineView():logView();
   else v.innerHTML=home();
   /* Forsiden: banneret ligger i den blå top under overskriften. Andre sider: øverst med luft. */
+  const guest=!!ME&&H.id!==ME.hh;document.body.classList.toggle('guest',guest);document.querySelector('meta[name=theme-color]').content=guest?'#7a4fa3':'#3a6f9a';
   const hero=v.querySelector('header.hero');
   if(hero)hero.insertAdjacentHTML('beforeend',remindBanner());else v.insertAdjacentHTML('afterbegin',remindBanner());
   /* Rød prik på app-ikonet = antal poster, der mangler at blive krydset af (kun eget budget) */
