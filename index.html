@@ -1311,7 +1311,7 @@ function mineView(){
   const n=minePerson,slot=n===NA?'emilie':'leon',Y=selY(),m=selM(),k=mKey(Y,m);
   const P=state.pers[n]||{},incomes=incomesOf(n),loans=P.loans||[],spend=(P.spend||{})[k]||[];
   const own=items(slot).filter(x=>+val(x,Y,m)>0||!x.v);
-  const ownSum=sumG(slot,Y,m),sharedHalf=pays(slot,Y,m)-ownSum,c=credit(slot,Y,m);
+  const c=credit(slot,Y,m);
   const loanSum=loans.reduce((s,l)=>s+(+l.amount||0),0),incSum=incomes.reduce((s,x)=>s+(+x.amount||0),0);
   const fixed=xfer(slot,Y,m)+loanSum,spendSum=spend.reduce((s,x)=>s+(+x.amount||0),0);
   const afterFixed=incSum-fixed,left=afterFixed-spendSum;
@@ -1337,7 +1337,9 @@ function mineView(){
   <div class="card list">
     <div class="row" style="margin-bottom:6px"><p class="label">Det bruger jeg fast hver måned</p><b>${kr2(fixed)}</b></div>
     ${own.map(x=>row(`data-edit="${x.id}"`,x.icon||'ti-receipt',x.name,`${dayPrefix(x)}${freqText(x,Y)}`,kr2(+val(x,Y,m)||0))).join('')}
-    ${row(`data-open="bolig"`,'ti-home',`${items('bolig').some(x=>x.tilt)?'Min del af':'Min halvdel af'} ${H.shared.toLowerCase()}`,'Det I deler · tryk for at se',kr2(sharedHalf))}
+    ${row(`data-open="bolig"`,'ti-home',`${items('bolig').some(x=>x.tilt)?'Min del af':'Min halvdel af'} ${H.shared.toLowerCase()}`,items('bolig').filter(x=>+val(x,Y,m)>0).map(x=>esc(x.name)).join(', '),kr2(gShare('bolig',slot,Y,m)))}
+    ${items('forbrug').map(x=>{const v=val(x,Y,m);return row(`data-edit="${x.id}"`,x.icon||'ti-receipt',x.name,has(v)?`${x.tilt?'Min del':'Min halvdel'} af ${kr2(+v)}`:'Regningen mangler · tryk for at skrive den ind',has(v)?kr2(shareOf(x,slot,Y,m)):'–');}).join('')}
+    ${exSum(Y,m)?row(`data-open="ekstra"`,'ti-tool','Uforudsete udgifter',`Min halvdel af ${kr2(exSum(Y,m))}`,kr2(exSum(Y,m)/2)):''}
     ${c?row('style="cursor:default"','ti-calculator','Omregning',c>0?'Står allerede på kontoen':'Mangler på kontoen',(c>0?'− ':'+ ')+kr2(Math.abs(c))):''}
     ${loans.map(l=>row(`data-pers="loans" data-pid="${l.id}"`,'ti-lock',l.name,'Kun i Min økonomi · tryk for at rette',kr2(+l.amount))).join('')}
     ${add(H.mine?`data-new="${slot}"`:'data-persnew="loans"','Tilføj fast udgift')}
