@@ -656,7 +656,6 @@ function home(){
     </div>
   </div>
   ${foodCard(Y,m)}
-  ${yearlyCard()}
   <div class="grid">
     ${['emilie','leon'].map(p=>{const G=GROUPS[p];return `
     <div class="card tile" data-open="${p}">
@@ -680,7 +679,8 @@ function home(){
     <div class="ic-wrap"><i class="ti ti-tool"></i></div>
     <div style="flex:1"><h3 style="margin:0;font-size:18px">Uforudsete</h3><p class="label">${exN?`${exN} i ${mName(Y,m)}`:`Ingen i ${mName(Y,m)}`} · ${kr(exYear)} i ${Y}</p></div>
     <div class="amt" style="font-weight:600">${kr(exSum(Y,m))}</div>
-  </div>`;
+  </div>
+  ${yearlyCard()}`;
 }
 
 /* ---------- groups ---------- */
@@ -905,36 +905,36 @@ function mineYearCard(Y){
    Det de ikke brugte, er sparet. */
 const foodItem=()=>H.mine?state.items.find(x=>GROUPS[x.g]?.shared&&!x.v&&/^mad/i.test(x.name)):null;
 function foodOf(Y,m){const x=foodItem();if(!x||!active(Y,m))return null;const b=+val(x,Y,m)||0,s=(x.spent||{})[mKey(Y,m)];return {x,b,spent:has(s)?+s:null,saved:has(s)?b-+s:null};}
-/* Fast kort på Overblik (kun Emilie og Leon): det der betales én gang om året. Kun et overblik, tæller ikke med i budgettet.
+/* Fast kort på Overblik (kun Emilie og Leon): det der betales hvert kvartal eller én gang om året. Kun et overblik, tæller ikke med i budgettet.
    Gemmes i "notes" med month:'yearly', så det ikke blandes med månedernes noter. */
 const yearlyNotes=()=>state.notes.filter(n=>n.month==='yearly');
 function yearlyCard(){
   if(H.mine)return '';
   const l=yearlyNotes();
   return `<div class="card list">
-    <div class="row"><p class="label"><i class="ti ti-pin"></i> Betales helårligt</p><button class="adjbtn" data-yearly=""><i class="ti ti-plus"></i> Tilføj</button></div>
+    <div class="row"><p class="label"><i class="ti ti-pin"></i> Betales ikke hver måned</p><button class="adjbtn" data-yearly=""><i class="ti ti-plus"></i> Tilføj</button></div>
     ${l.map(n=>`<div class="item" data-yearly="${esc(n.id)}"><i class="ti ti-calendar-event ic"></i><div class="nm">${esc(n.name)}${n.text?`<div class="sub">${esc(n.text)}</div>`:''}</div><div class="v">${kr2(+n.amount)}</div></div>`).join('')}
-    <p class="label" style="margin-top:8px">${l.length?'Kun et overblik. Tæller ikke med i budgettet.':'Skriv det ind, I betaler én gang om året.'}</p>
+    <p class="label" style="margin-top:8px">${l.length?'Kun et overblik. Beløbene her lægges ikke oveni budgettet.':'Skriv det ind, I betaler hvert kvartal eller én gang om året.'}</p>
   </div>`;
 }
 function openYearly(n){
-  sh.innerHTML=`<h3>Betales helårligt</h3>
+  sh.innerHTML=`<h3>Betales ikke hver måned</h3>
     <div class="field"><label for="yName">Navn</label><input id="yName" value="${esc(n?.name||'')}" placeholder="Fx Indboforsikring"></div>
-    <div class="field"><label for="yAmt">Fuldt beløb for hele året</label><input id="yAmt" type="number" inputmode="decimal" step="0.01" value="${n?+n.amount:''}"></div>
+    <div class="field"><label for="yAmt">Fuldt beløb pr. betaling</label><input id="yAmt" type="number" inputmode="decimal" step="0.01" value="${n?+n.amount:''}"></div>
     <div class="field"><label for="yText">Note</label><textarea id="yText" placeholder="Fx Betales 1. april">${esc(n?.text||'')}</textarea></div>
     <div class="btns">${n?'<button class="btn del" id="yDel" aria-label="Slet"><i class="ti ti-trash"></i></button>':''}<button class="btn sec" id="yCancel">Annuller</button><button class="btn pri" id="ySave">Gem</button></div>`;
   bg.classList.add('open');
   const q=id=>document.getElementById(id);
   const end=t=>{save();closeSheet();const y=window.scrollY;render();window.scrollTo(0,y);toast(t);};
   q('yCancel').onclick=closeSheet;
-  if(q('yDel'))q('yDel').onclick=()=>armed(q('yDel'),()=>{state.notes=state.notes.filter(x=>x.id!==n.id);addLog(`Slettede ${n.name} fra "Betales helårligt"`);end('Slettet');});
+  if(q('yDel'))q('yDel').onclick=()=>armed(q('yDel'),()=>{state.notes=state.notes.filter(x=>x.id!==n.id);addLog(`Slettede ${n.name} fra "Betales ikke hver måned"`);end('Slettet');});
   q('ySave').onclick=()=>{
     const name=q('yName').value.trim(),amount=parseFloat(q('yAmt').value.replace(',','.'));
     if(!name||!(amount>0)){toast('Skriv navn og beløb');return;}
     const d={name,amount,text:q('yText').value.trim(),by:state.me,at:Date.now()};
     const cur=n&&state.notes.find(x=>x.id===n.id);
     if(cur)Object.assign(cur,d);else state.notes.push({id:'y'+d.at,month:'yearly',row:null,...d});
-    addLog(`${cur?'Rettede':'Tilføjede'} "Betales helårligt": ${name} ${kr2(amount)}`);end('Gemt');
+    addLog(`${cur?'Rettede':'Tilføjede'} "Betales ikke hver måned": ${name} ${kr2(amount)}`);end('Gemt');
   };
 }
 function foodCard(Y,m){
