@@ -656,6 +656,7 @@ function home(){
     </div>
   </div>
   ${foodCard(Y,m)}
+  ${yearlyCard()}
   <div class="grid">
     ${['emilie','leon'].map(p=>{const G=GROUPS[p];return `
     <div class="card tile" data-open="${p}">
@@ -904,6 +905,38 @@ function mineYearCard(Y){
    Det de ikke brugte, er sparet. */
 const foodItem=()=>H.mine?state.items.find(x=>GROUPS[x.g]?.shared&&!x.v&&/^mad/i.test(x.name)):null;
 function foodOf(Y,m){const x=foodItem();if(!x||!active(Y,m))return null;const b=+val(x,Y,m)||0,s=(x.spent||{})[mKey(Y,m)];return {x,b,spent:has(s)?+s:null,saved:has(s)?b-+s:null};}
+/* Fast kort på Overblik (kun Emilie og Leon): det der betales én gang om året. Kun et overblik, tæller ikke med i budgettet.
+   Gemmes i "notes" med month:'yearly', så det ikke blandes med månedernes noter. */
+const yearlyNotes=()=>state.notes.filter(n=>n.month==='yearly');
+function yearlyCard(){
+  if(H.mine)return '';
+  const l=yearlyNotes();
+  return `<div class="card list">
+    <div class="row"><p class="label"><i class="ti ti-pin"></i> Betales helårligt</p><button class="adjbtn" data-yearly=""><i class="ti ti-plus"></i> Tilføj</button></div>
+    ${l.map(n=>`<div class="item" data-yearly="${esc(n.id)}"><i class="ti ti-calendar-event ic"></i><div class="nm">${esc(n.name)}${n.text?`<div class="sub">${esc(n.text)}</div>`:''}</div><div class="v">${kr2(+n.amount)}</div></div>`).join('')}
+    <p class="label" style="margin-top:8px">${l.length?'Kun et overblik. Tæller ikke med i budgettet.':'Skriv det ind, I betaler én gang om året.'}</p>
+  </div>`;
+}
+function openYearly(n){
+  sh.innerHTML=`<h3>Betales helårligt</h3>
+    <div class="field"><label for="yName">Navn</label><input id="yName" value="${esc(n?.name||'')}" placeholder="Fx Indboforsikring"></div>
+    <div class="field"><label for="yAmt">Fuldt beløb for hele året</label><input id="yAmt" type="number" inputmode="decimal" step="0.01" value="${n?+n.amount:''}"></div>
+    <div class="field"><label for="yText">Note</label><textarea id="yText" placeholder="Fx Betales 1. april">${esc(n?.text||'')}</textarea></div>
+    <div class="btns">${n?'<button class="btn del" id="yDel" aria-label="Slet"><i class="ti ti-trash"></i></button>':''}<button class="btn sec" id="yCancel">Annuller</button><button class="btn pri" id="ySave">Gem</button></div>`;
+  bg.classList.add('open');
+  const q=id=>document.getElementById(id);
+  const end=t=>{save();closeSheet();const y=window.scrollY;render();window.scrollTo(0,y);toast(t);};
+  q('yCancel').onclick=closeSheet;
+  if(q('yDel'))q('yDel').onclick=()=>armed(q('yDel'),()=>{state.notes=state.notes.filter(x=>x.id!==n.id);addLog(`Slettede ${n.name} fra "Betales helårligt"`);end('Slettet');});
+  q('ySave').onclick=()=>{
+    const name=q('yName').value.trim(),amount=parseFloat(q('yAmt').value.replace(',','.'));
+    if(!name||!(amount>0)){toast('Skriv navn og beløb');return;}
+    const d={name,amount,text:q('yText').value.trim(),by:state.me,at:Date.now()};
+    const cur=n&&state.notes.find(x=>x.id===n.id);
+    if(cur)Object.assign(cur,d);else state.notes.push({id:'y'+d.at,month:'yearly',row:null,...d});
+    addLog(`${cur?'Rettede':'Tilføjede'} "Betales helårligt": ${name} ${kr2(amount)}`);end('Gemt');
+  };
+}
 function foodCard(Y,m){
   const f=foodOf(Y,m);if(!f||!f.b)return '';
   const pct=f.spent==null?0:Math.min(100,f.spent/f.b*100),good=f.saved!=null&&f.saved>=0;
@@ -1397,6 +1430,7 @@ function bind(){
   $$('[data-sel]').forEach(b=>b.onclick=()=>{sel=+b.dataset.sel;render();});
   $$('[data-m]').forEach(b=>b.onclick=()=>{sel=Math.min(MAX_IDX,Math.max(START_IDX,sel+ +b.dataset.m));render();});
   $$('[data-open]').forEach(b=>b.onclick=()=>go('p/'+b.dataset.open));
+  $$('[data-yearly]').forEach(b=>b.onclick=()=>openYearly(state.notes.find(n=>n.id===b.dataset.yearly)));
   $$('[data-food]').forEach(b=>b.onclick=()=>openFood(+b.dataset.food));
   $$('[data-back]').forEach(b=>b.onclick=()=>history.length>1?history.back():go('home'));
   $$('[data-edit]').forEach(b=>b.onclick=()=>{const x=state.items.find(i=>i.id===b.dataset.edit);x.v?openBill(x,selY(),selM()):openSheet(x);});
